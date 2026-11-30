@@ -118,6 +118,22 @@ Chạy riêng một service (khi phát triển): xem lệnh trong `docs/ARCHITEC
 Health/readiness: `GET /health` ở mỗi service (kiểm tra cả kết nối CSDL). Log: thư mục `logs/`.
 Trang `/docs` của Restaurant, Order, Notification, Review tải Swagger UI từ CDN (cần Internet); `/openapi.json` luôn dùng được.
 
+## 20 quán mẫu quanh TDTU (Quận 7)
+
+Ngoài 4 quán của `seed`, có thể nạp thêm **20 quán mẫu** quanh Đại học Tôn Đức Thắng: 10 chủ quán (mỗi người 2 quán, mật khẩu
+`Demo@123`), mỗi quán 8-9 món chia theo danh mục (Món chính, Món ăn kèm, Đồ uống, Tráng miệng), đã được admin duyệt nên hiện
+ngay ở trang sinh viên; vài món để trạng thái hết hàng. Chạy lại không tạo trùng.
+
+```powershell
+python scripts/seed_restaurants_q7.py                                   # hệ thống chạy bằng manage.py
+docker compose cp scripts auth:/app/                                    # Docker
+docker compose exec auth python -c "from scripts.seed_restaurants_q7 import seed; print(seed())"
+```
+
+**Đây là dữ liệu hư cấu:** tên quán, số nhà, thực đơn, giá và chủ quán do nhóm tự đặt, không lấy từ Google Maps và không phải
+quán có thật; chỉ tên đường là có thật ở Quận 7. Chủ quán dùng tài khoản nhận tiền DEMO (`TAI KHOAN DEMO`), đừng chuyển tiền
+thật. Khi trình bày, nói rõ với thầy đây là dữ liệu mẫu.
+
 ## Xác nhận email bằng OTP (Unit 20)
 
 Bật mặc định (`OTP_ENABLED=true` trong `.env`). Đăng ký → Auth tạo mã 6 số (DB chỉ lưu HMAC) → Notification gửi qua nhà

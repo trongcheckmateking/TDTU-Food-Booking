@@ -96,6 +96,13 @@ docker compose exec auth python -c "from scripts.seed_data import seed; print(se
 Seed phải chạy trong container `auth` vì nó gọi API các service qua mạng nội bộ của Docker và ghi tài khoản admin demo
 thẳng vào CSDL của Auth. Chạy lại không tạo trùng.
 
+Thêm 20 quán mẫu quanh TDTU (dữ liệu hư cấu, chi tiết trong README):
+
+```powershell
+docker compose cp scripts auth:/app/
+docker compose exec auth python -c "from scripts.seed_restaurants_q7 import seed; print(seed())"
+```
+
 Tạo admin thật (hỏi mật khẩu khi chạy):
 
 ```powershell
