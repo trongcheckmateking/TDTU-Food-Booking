@@ -486,7 +486,7 @@ def _age_otp_codes(email: str, seconds: int = 61) -> bool:
     if not db.is_file():
         return False
     conn = sqlite3.connect(db)
-    conn.execute("UPDATE otp_codes SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ', created_at, ?) "
+    conn.execute("UPDATE otp_codes SET created_at = strftime('%Y-%m-%dT%H:%M:%S+07:00', created_at, ?, '+7 hours') "
                  "WHERE user_id = (SELECT id FROM users WHERE email=?)", (f"-{seconds} seconds", email))
     conn.commit()
     conn.close()

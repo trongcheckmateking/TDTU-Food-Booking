@@ -1,13 +1,13 @@
 -- Order Service (H2): CARTS, CART_ITEMS, ORDERS, ORDER_ITEMS, NOTIFICATION_OUTBOX (khớp ERD).
 -- user_id, restaurant_id, item_id, restaurant_owner_id là tham chiếu logic sang Auth/Restaurant (khác DB, không FK).
 -- Đơn lưu ảnh chụp tên quán, tên món, đơn giá lúc đặt -> lịch sử đọc được khi menu/quán đổi hoặc bị xóa.
--- Tiền VND là số nguyên (BIGINT). Thời gian lưu dạng chuỗi ISO UTC: 2026-10-05T03:00:00Z.
+-- Tiền VND là số nguyên (BIGINT). Thời gian lưu dạng chuỗi ISO giờ Việt Nam: 2026-10-05T10:00:00+07:00.
 
 CREATE TABLE IF NOT EXISTS carts (
     id            VARCHAR(36) PRIMARY KEY,
     user_id       VARCHAR(36) NOT NULL UNIQUE,
     restaurant_id VARCHAR(36),
-    updated_at    VARCHAR(20) NOT NULL
+    updated_at    VARCHAR(25) NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS cart_items (
@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS cart_items (
     cart_id   VARCHAR(36) NOT NULL REFERENCES carts(id) ON DELETE CASCADE,
     item_id   VARCHAR(36) NOT NULL,
     quantity  INT NOT NULL CHECK (quantity BETWEEN 1 AND 50),
-    added_at  VARCHAR(20) NOT NULL,
+    added_at  VARCHAR(25) NOT NULL,
     CONSTRAINT uq_cart_item UNIQUE (cart_id, item_id)
 );
 
@@ -35,8 +35,8 @@ CREATE TABLE IF NOT EXISTS orders (
     cancel_reason       VARCHAR(300),
     cancelled_by        VARCHAR(12),
     idempotency_key     VARCHAR(100),
-    created_at          VARCHAR(20) NOT NULL,
-    updated_at          VARCHAR(20) NOT NULL,
+    created_at          VARCHAR(25) NOT NULL,
+    updated_at          VARCHAR(25) NOT NULL,
     CONSTRAINT uq_order_idempotency UNIQUE (user_id, idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, created_at);
@@ -62,9 +62,9 @@ CREATE TABLE IF NOT EXISTS notification_outbox (
     status          VARCHAR(10) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sending','sent','failed')),
     attempts        INT NOT NULL DEFAULT 0,
     last_error      VARCHAR(300),
-    next_attempt_at VARCHAR(20) NOT NULL,
-    created_at      VARCHAR(20) NOT NULL,
-    sent_at         VARCHAR(20)
+    next_attempt_at VARCHAR(25) NOT NULL,
+    created_at      VARCHAR(25) NOT NULL,
+    sent_at         VARCHAR(25)
 );
 CREATE INDEX IF NOT EXISTS idx_outbox_status ON notification_outbox(status, next_attempt_at);
 
@@ -86,9 +86,9 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_bank_name VARCHAR(80);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_account VARCHAR(19);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_holder VARCHAR(60);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_note VARCHAR(30);
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_deadline VARCHAR(20);
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_claimed_at VARCHAR(20);
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at VARCHAR(20);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_deadline VARCHAR(25);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_claimed_at VARCHAR(25);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at VARCHAR(25);
 CREATE INDEX IF NOT EXISTS idx_orders_payment ON orders(payment_status, pay_deadline);
 
 -- 2 cách trả tiền (thêm 16/10/2026): transfer = chuyển khoản trước (VietQR), cash = tiền mặt khi nhận món.
@@ -104,3 +104,16 @@ UPDATE notification_outbox
        event_key = REPLACE(event_key, ':order_created_cash', ':order_created'),
        status = 'pending', attempts = 0, last_error = NULL, next_attempt_at = created_at
  WHERE event_key LIKE '%:order_created_cash' AND status <> 'sent';
+
+-- Giờ Việt Nam (30/11/2026): giờ được lưu dạng 2026-10-05T10:00:00+07:00 (25 ký tự) thay cho 2026-10-05T03:00:00Z
+-- (20 ký tự). Nới các cột giờ của CSDL đã tạo từ trước; chạy lại nhiều lần không sao (cùng kiểu thì không đổi gì).
+ALTER TABLE carts ALTER COLUMN updated_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE cart_items ALTER COLUMN added_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE orders ALTER COLUMN created_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE orders ALTER COLUMN updated_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE orders ALTER COLUMN pay_deadline SET DATA TYPE VARCHAR(25);
+ALTER TABLE orders ALTER COLUMN pay_claimed_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE orders ALTER COLUMN paid_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE notification_outbox ALTER COLUMN next_attempt_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE notification_outbox ALTER COLUMN created_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE notification_outbox ALTER COLUMN sent_at SET DATA TYPE VARCHAR(25);

@@ -111,7 +111,11 @@ function close() {
 }
 
 const newId = () => crypto.randomUUID();
-const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+// Giờ lưu trong CSDL: giờ Việt Nam kèm múi giờ, ví dụ 2026-10-05T10:00:00+07:00 (Việt Nam không đổi giờ theo mùa).
+// Cùng định dạng với 4 service còn lại nên so sánh chuỗi trong SQL vẫn đúng thứ tự thời gian.
+const VN_OFFSET_MS = 7 * 3600e3;
+const isoVN = (d) => new Date(d.getTime() + VN_OFFSET_MS).toISOString().replace(/\.\d{3}Z$/, '+07:00');
+const nowIso = () => isoVN(new Date());
 
 function paginate(sql, args, page, pageSize, orderBy) {
   const total = one(`SELECT COUNT(*) AS n FROM (${sql})`, ...args).n;
@@ -119,4 +123,4 @@ function paginate(sql, args, page, pageSize, orderBy) {
   return { items, total, page, page_size: pageSize };
 }
 
-module.exports = { SCHEMA, migrate, open, close, one, all, run, transaction, check, newId, nowIso, paginate };
+module.exports = { SCHEMA, migrate, open, close, one, all, run, transaction, check, newId, nowIso, isoVN, paginate };

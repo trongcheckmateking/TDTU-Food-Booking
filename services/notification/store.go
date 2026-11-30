@@ -111,7 +111,11 @@ type NotificationOut struct {
 	ReadAt    *string `json:"read_at"`
 }
 
-func isoTime(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }
+// Giờ trả ra API: giờ Việt Nam kèm múi giờ (2026-10-05T10:00:00+07:00), cùng định dạng với 4 service còn lại.
+// Việt Nam không đổi giờ theo mùa nên dùng độ lệch cố định, không phụ thuộc dữ liệu múi giờ của máy.
+var vnZone = time.FixedZone("ICT", 7*3600)
+
+func isoTime(t time.Time) string { return t.In(vnZone).Format("2006-01-02T15:04:05-07:00") }
 
 func toOut(n Notification) NotificationOut {
 	o := NotificationOut{ID: n.ID, UserID: n.UserID, OrderID: n.OrderID, Type: n.Type, Message: n.Message,
@@ -177,6 +181,12 @@ func openDB(dsn string) (*gorm.DB, error) {
 	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 	if err := db.Exec(schemaSQL).Error; err != nil {
 		return nil, fmt.Errorf("lỗi tạo bảng notifications: %w", err)
+	}
+	// Cột timestamptz lưu thời điểm tuyệt đối; múi giờ mặc định của database quyết định giờ hiển thị khi xem bằng
+	// psql / pgAdmin. Đặt giờ Việt Nam để xem thẳng trong CSDL là thấy giờ thật. Không có quyền thì chỉ báo, không dừng.
+	if err := db.Exec(`DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET timezone TO ''Asia/Ho_Chi_Minh''',
+		current_database()); END $$`).Error; err != nil {
+		fmt.Fprintln(os.Stderr, "[notification] không đặt được múi giờ Asia/Ho_Chi_Minh cho database:", err)
 	}
 	return db, nil
 }

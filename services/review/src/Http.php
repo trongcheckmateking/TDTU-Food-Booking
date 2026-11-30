@@ -194,9 +194,10 @@ function currentRequestId(): ?string
     return defined('REQUEST_ID') ? REQUEST_ID : null;
 }
 
+/** Giờ lưu trong CSDL: giờ Việt Nam kèm múi giờ, ví dụ 2026-10-05T10:00:00+07:00 (cùng định dạng với 4 service còn lại). */
 function nowIso(): string
 {
-    return gmdate('Y-m-d\TH:i:s\Z');
+    return (new DateTimeImmutable('now', new DateTimeZone('+07:00')))->format('Y-m-d\TH:i:s') . '+07:00';
 }
 
 function newUuid(): string

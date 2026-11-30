@@ -366,7 +366,7 @@ def wrong(code: str) -> str:
 def age_codes(otp_auth, email, seconds: int):
     """Lùi created_at mọi mã của user `seconds` giây (giả lập thời gian trôi qua)."""
     conn = otp_auth.db()
-    conn.execute("UPDATE otp_codes SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ', created_at, ?) "
+    conn.execute("UPDATE otp_codes SET created_at = strftime('%Y-%m-%dT%H:%M:%S+07:00', created_at, ?, '+7 hours') "
                  "WHERE user_id = (SELECT id FROM users WHERE email=?)", (f"-{seconds} seconds", email))
     conn.close()
 
@@ -383,7 +383,7 @@ def otp_admin(otp_auth, system, verified=False):
     """Admin trong DB của Auth bật OTP (giống create-admin), mặc định email_verified_at = NULL."""
     import bcrypt
     email = system.email("admin.otp@test.tdtu.vn")
-    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    ts = time.strftime("%Y-%m-%dT%H:%M:%S+07:00", time.gmtime(time.time() + 7 * 3600))   # giờ VN như dữ liệu thật
     conn = otp_auth.db()
     conn.execute("INSERT INTO users (id,name,email,password_hash,role,status,token_version,created_at,updated_at,"
                  "email_verified_at) VALUES (?,?,?,?, 'admin', 'active', 0, ?, ?, ?)",
@@ -452,7 +452,7 @@ def test_otp_wrong_attempts_then_locked(system, otp_auth):
 def test_otp_expired(system, otp_auth):
     email, _ = otp_register(system, otp_auth)
     conn = otp_auth.db()
-    conn.execute("UPDATE otp_codes SET expires_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 seconds') "
+    conn.execute("UPDATE otp_codes SET expires_at = strftime('%Y-%m-%dT%H:%M:%S+07:00', 'now', '+7 hours', '-1 seconds') "
                  "WHERE user_id = (SELECT id FROM users WHERE email=?)", (email,))
     conn.close()
     r = verify(otp_auth, email, system.read_otp(email))
@@ -663,7 +663,7 @@ def reset(otp_auth, email, code, new_password="MatKhauMoi99"):
 
 def age_resets(otp_auth, email, seconds: int):
     conn = otp_auth.db()
-    conn.execute("UPDATE password_reset_codes SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ', created_at, ?) "
+    conn.execute("UPDATE password_reset_codes SET created_at = strftime('%Y-%m-%dT%H:%M:%S+07:00', created_at, ?, '+7 hours') "
                  "WHERE user_id = (SELECT id FROM users WHERE email=?)", (f"-{seconds} seconds", email))
     conn.close()
 
@@ -746,7 +746,7 @@ def test_reset_password_wrong_attempts_then_locked_and_expired(system, otp_auth)
     assert forgot(otp_auth, email).status_code == 202
     new = system.read_otp(email)
     conn = otp_auth.db()                                                # hết hạn: không tính lần thử
-    conn.execute("UPDATE password_reset_codes SET expires_at = strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 seconds') "
+    conn.execute("UPDATE password_reset_codes SET expires_at = strftime('%Y-%m-%dT%H:%M:%S+07:00','now','+7 hours','-1 seconds') "
                  "WHERE used_at IS NULL")
     conn.close()
     r = reset(otp_auth, email, new)

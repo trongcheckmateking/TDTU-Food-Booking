@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
@@ -79,9 +79,25 @@ def new_id() -> str:
     return str(uuid.uuid4())
 
 
+# Giờ lưu trong CSDL: giờ Việt Nam kèm múi giờ, ví dụ 2026-10-05T10:00:00+07:00 (Việt Nam không đổi giờ theo mùa).
+# Đọc thẳng tệp .db là thấy giờ thật ở Việt Nam; phần "+07:00" giúp mọi service và trình duyệt hiểu đúng thời điểm.
+# 5 service dùng chung một định dạng cố định (25 ký tự) nên so sánh chuỗi trong SQL vẫn đúng thứ tự thời gian.
+VN_TZ = timezone(timedelta(hours=7))
+
+
+def iso(t: datetime) -> str:
+    """Đổi một thời điểm (có múi giờ) sang chuỗi giờ Việt Nam, đến giây."""
+    return t.astimezone(VN_TZ).strftime("%Y-%m-%dT%H:%M:%S+07:00")
+
+
+def parse_iso(s: str) -> datetime:
+    """Đọc chuỗi giờ đã lưu. Hiểu cả định dạng mới (+07:00) lẫn dữ liệu cũ dạng UTC (Z)."""
+    return datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
 def now_iso() -> str:
-    """Thời điểm UTC theo ISO 8601, ví dụ 2026-10-05T03:00:00Z."""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    """Thời điểm hiện tại theo giờ Việt Nam, ví dụ 2026-10-05T10:00:00+07:00."""
+    return iso(datetime.now(timezone.utc))
 
 
 def row(r: sqlite3.Row | None) -> dict | None:

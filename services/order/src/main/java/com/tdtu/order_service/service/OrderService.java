@@ -427,7 +427,7 @@ public class OrderService {
         List<Map<String, Object>> old = jdbc.queryForList(
                 "SELECT id, restaurant_id, created_at FROM orders WHERE pickup_code IS NULL ORDER BY created_at, id");
         for (Map<String, Object> r : old) {
-            String day = Instant.parse((String) r.get("created_at")).atZone(VN).toLocalDate().toString();
+            String day = Times.parse((String) r.get("created_at")).atZone(VN).toLocalDate().toString();
             tx.executeWithoutResult(s -> jdbc.update("UPDATE orders SET pickup_code=? WHERE id=? AND pickup_code IS NULL",
                     nextPickupCode((String) r.get("restaurant_id"), day), r.get("id")));
         }
@@ -565,7 +565,7 @@ public class OrderService {
         List<Object> rangeArgs = new ArrayList<>(args);
         rangeArgs.add(since);
         jdbc.query("SELECT status, total_price, created_at FROM orders WHERE " + scope + " AND created_at >= ?", (RowCallbackHandler) rs -> {
-            long[] d = byDay.get(Instant.parse(rs.getString("created_at")).atZone(VN).toLocalDate());
+            long[] d = byDay.get(Times.parse(rs.getString("created_at")).atZone(VN).toLocalDate());
             if (d == null) return;
             String st = rs.getString("status");
             d[0]++;

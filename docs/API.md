@@ -15,7 +15,7 @@ Postman: `docs/postman/` (thư mục "0. Luồng demo" chạy được ngay trê
 | --- | --- |
 | Định dạng | JSON (UTF-8), trả object/mảng trực tiếp, không bọc `data` |
 | ID | UUID dạng chuỗi |
-| Thời gian | ISO 8601 UTC, ví dụ `2026-10-05T03:00:00Z` (giao diện hiển thị theo giờ máy) |
+| Thời gian | ISO 8601 theo giờ Việt Nam kèm múi giờ, ví dụ `2026-10-05T10:00:00+07:00` (giống giá trị lưu trong CSDL) |
 | Tiền | Số nguyên VND (`35000`), không dùng số thực |
 | Vai trò | `sinh_vien`, `chu_quan`, `admin` |
 | Trạng thái quán | `pending` (chờ duyệt), `active`, `closed` (tạm đóng), `locked` (admin khóa); xóa = xóa mềm |
@@ -81,9 +81,9 @@ Phản hồi checkout (rút gọn):
 {"id": "…", "pickup_code": "047", "status": "pending", "restaurant_name": "Cơm Tấm Cô Ba", "total_price": 70000,
  "payment": {"status": "unpaid", "amount": 70000, "bank_bin": "970436", "bank_name": "Vietcombank",
              "account": "0000000000011", "holder": "TAI KHOAN DEMO", "note": "TDTU 047 3F2A",
-             "deadline": "2026-10-07T04:15:00Z", "claimed_at": null, "paid_at": null},
+             "deadline": "2026-10-07T11:15:00+07:00", "claimed_at": null, "paid_at": null},
  "items": [{"item_id": "…201", "item_name": "Cơm tấm sườn bì chả", "quantity": 2, "price": 35000, "line_total": 70000}],
- "customer_name": "Nguyễn Văn An", "delivery_address": "KTX TDTU, phòng B305", "created_at": "2026-10-07T04:00:00Z"}
+ "customer_name": "Nguyễn Văn An", "delivery_address": "KTX TDTU, phòng B305", "created_at": "2026-10-07T11:00:00+07:00"}
 ```
 
 Ví dụ khác: chủ quán xác nhận `PATCH :8003/api/orders/{id}/status {"status":"confirmed"}`;

@@ -192,7 +192,7 @@ test('món ẩn / hết, quán bị khóa, xóa mềm', async () => {
 
 test('bảng tin món mới: món mới, đổi giá, bán lại, chống spam, quán duyệt/khóa', async () => {
   const db = require('../src/db');
-  const ago = (ms) => new Date(Date.now() - ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const ago = (ms) => db.isoVN(new Date(Date.now() - ms));          // cùng định dạng giờ VN với dữ liệu thật
   const age = (mid, ms) => db.run('UPDATE menu_updates SET created_at=? WHERE item_id=?', ago(ms), mid);
   const { rid, i1, i2 } = await makeRestaurant();
   const feed = async () => (await api('GET', '/api/menu-updates?limit=50')).body.items.filter((u) => u.restaurant_id === rid);

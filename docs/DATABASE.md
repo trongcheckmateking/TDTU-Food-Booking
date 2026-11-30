@@ -94,6 +94,23 @@ bảng của service tương ứng, hoặc với dữ liệu demo chạy `reset-
 - Order sửa sự kiện đơn tiền mặt: bản cũ ghi `order_created_cash`, Notification không nhận tên này (422) nên chủ quán
   không được báo. Cuối `schema.sql` có `UPDATE` đổi các dòng outbox chưa gửi sang `order_created` và cho gửi lại ngay
   (xem khối SQL của Order bên dưới); chạy lại nhiều lần không sao.
+- Lưu giờ Việt Nam (30/11/2026): xem mục "Thời gian" bên dưới. Order nới các cột giờ `VARCHAR(20)` thành
+  `VARCHAR(25)` bằng `ALTER TABLE ... SET DATA TYPE` ở cuối `schema.sql` (giữ nguyên `NOT NULL`).
+
+## Thời gian
+
+Mọi cột giờ lưu **giờ Việt Nam kèm múi giờ**, đến giây: `2026-11-30T16:21:45+07:00`. Mở thẳng tệp `.db` (ví dụ bằng
+DB Browser for SQLite) là thấy giờ thật ở Việt Nam, không cần đổi.
+
+- 4 service ghi chuỗi (Auth, Restaurant, Order, Review) dùng cùng một định dạng 25 ký tự, nên so sánh chuỗi trong SQL
+  (`expires_at <= ?`, `created_at >= ?`) vẫn đúng thứ tự thời gian. Hàm tạo giờ: `common/db.py` (`iso`, `now_iso`),
+  `services/restaurant/src/db.js` (`isoVN`, `nowIso`), `Times.java` (`iso`, `now`), `Http.php` (`nowIso`).
+- Phần `+07:00` giữ đúng thời điểm tuyệt đối: trình duyệt (`new Date(...)`) và các service đọc lại không bị lệch.
+  Việt Nam không đổi giờ theo mùa nên dùng độ lệch cố định.
+- Hàm đọc giờ (`parse_iso`, `Times.parse`) hiểu cả dữ liệu cũ dạng UTC (`...Z`). Tuy vậy, CSDL đang chứa giờ dạng `Z`
+  thì nên chạy `reset-demo`, vì so sánh chuỗi giữa hai định dạng không đúng thứ tự.
+- Notification (PostgreSQL) dùng kiểu `timestamptz` (lưu thời điểm tuyệt đối). Service đặt múi giờ mặc định của
+  database là `Asia/Ho_Chi_Minh` khi khởi động, nên psql / pgAdmin hiển thị `2026-11-30 16:21:45+07`.
 
 ## Schema (trích từ mã)
 
@@ -218,13 +235,13 @@ mỗi quán tối đa 3 tin. DB có từ trước được nạp các món đang
 -- Order Service (H2): CARTS, CART_ITEMS, ORDERS, ORDER_ITEMS, NOTIFICATION_OUTBOX (khớp ERD).
 -- user_id, restaurant_id, item_id, restaurant_owner_id là tham chiếu logic sang Auth/Restaurant (khác DB, không FK).
 -- Đơn lưu ảnh chụp tên quán, tên món, đơn giá lúc đặt -> lịch sử đọc được khi menu/quán đổi hoặc bị xóa.
--- Tiền VND là số nguyên (BIGINT). Thời gian lưu dạng chuỗi ISO UTC: 2026-10-05T03:00:00Z.
+-- Tiền VND là số nguyên (BIGINT). Thời gian lưu dạng chuỗi ISO giờ Việt Nam: 2026-10-05T10:00:00+07:00.
 
 CREATE TABLE IF NOT EXISTS carts (
     id            VARCHAR(36) PRIMARY KEY,
     user_id       VARCHAR(36) NOT NULL UNIQUE,
     restaurant_id VARCHAR(36),
-    updated_at    VARCHAR(20) NOT NULL
+    updated_at    VARCHAR(25) NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS cart_items (
@@ -232,7 +249,7 @@ CREATE TABLE IF NOT EXISTS cart_items (
     cart_id   VARCHAR(36) NOT NULL REFERENCES carts(id) ON DELETE CASCADE,
     item_id   VARCHAR(36) NOT NULL,
     quantity  INT NOT NULL CHECK (quantity BETWEEN 1 AND 50),
-    added_at  VARCHAR(20) NOT NULL,
+    added_at  VARCHAR(25) NOT NULL,
     CONSTRAINT uq_cart_item UNIQUE (cart_id, item_id)
 );
 
@@ -252,8 +269,8 @@ CREATE TABLE IF NOT EXISTS orders (
     cancel_reason       VARCHAR(300),
     cancelled_by        VARCHAR(12),
     idempotency_key     VARCHAR(100),
-    created_at          VARCHAR(20) NOT NULL,
-    updated_at          VARCHAR(20) NOT NULL,
+    created_at          VARCHAR(25) NOT NULL,
+    updated_at          VARCHAR(25) NOT NULL,
     CONSTRAINT uq_order_idempotency UNIQUE (user_id, idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, created_at);
@@ -279,9 +296,9 @@ CREATE TABLE IF NOT EXISTS notification_outbox (
     status          VARCHAR(10) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sending','sent','failed')),
     attempts        INT NOT NULL DEFAULT 0,
     last_error      VARCHAR(300),
-    next_attempt_at VARCHAR(20) NOT NULL,
-    created_at      VARCHAR(20) NOT NULL,
-    sent_at         VARCHAR(20)
+    next_attempt_at VARCHAR(25) NOT NULL,
+    created_at      VARCHAR(25) NOT NULL,
+    sent_at         VARCHAR(25)
 );
 CREATE INDEX IF NOT EXISTS idx_outbox_status ON notification_outbox(status, next_attempt_at);
 ```
@@ -314,6 +331,18 @@ UPDATE notification_outbox
        event_key = REPLACE(event_key, ':order_created_cash', ':order_created'),
        status = 'pending', attempts = 0, last_error = NULL, next_attempt_at = created_at
  WHERE event_key LIKE '%:order_created_cash' AND status <> 'sent';
+
+-- Giờ Việt Nam (30/11/2026): nới các cột giờ của CSDL đã tạo từ trước (20 -> 25 ký tự cho đuôi +07:00).
+ALTER TABLE carts ALTER COLUMN updated_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE cart_items ALTER COLUMN added_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE orders ALTER COLUMN created_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE orders ALTER COLUMN updated_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE orders ALTER COLUMN pay_deadline SET DATA TYPE VARCHAR(25);
+ALTER TABLE orders ALTER COLUMN pay_claimed_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE orders ALTER COLUMN paid_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE notification_outbox ALTER COLUMN next_attempt_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE notification_outbox ALTER COLUMN created_at SET DATA TYPE VARCHAR(25);
+ALTER TABLE notification_outbox ALTER COLUMN sent_at SET DATA TYPE VARCHAR(25);
 ```
 
 Thanh toán trước bằng VietQR (thêm 16/10/2026, `schema.sql` của Order). Tài khoản nhận tiền của chủ quán được chụp vào
@@ -326,9 +355,9 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_bank_name VARCHAR(80);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_account VARCHAR(19);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_holder VARCHAR(60);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_note VARCHAR(30);        -- nội dung chuyển khoản: TDTU <mã 3 số> <4 ký tự mã đơn>
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_deadline VARCHAR(20);    -- quá hạn mà chưa báo chuyển -> hệ thống hủy
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_claimed_at VARCHAR(20);  -- lúc sinh viên báo đã chuyển
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at VARCHAR(20);         -- lúc chủ quán xác nhận đã nhận tiền
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_deadline VARCHAR(25);    -- quá hạn mà chưa báo chuyển -> hệ thống hủy
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_claimed_at VARCHAR(25);  -- lúc sinh viên báo đã chuyển
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at VARCHAR(25);         -- lúc chủ quán xác nhận đã nhận tiền
 CREATE INDEX IF NOT EXISTS idx_orders_payment ON orders(payment_status, pay_deadline);
 ```
 

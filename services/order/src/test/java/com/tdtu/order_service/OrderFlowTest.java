@@ -333,17 +333,17 @@ class OrderFlowTest {
         assertEquals(422, call("GET", url + "?restaurant_id=abc", "owner", null).status());
     }
 
-    /** Ranh giới ngày theo giờ Việt Nam (UTC+7): 16:59:59Z còn là ngày hôm trước, 17:00:00Z đã sang ngày mới. */
+    /** Ranh giới ngày theo giờ Việt Nam: 23:59:59+07:00 còn là ngày hôm trước, 00:00:00+07:00 đã sang ngày mới. */
     @Test
     void baoCaoChuQuanRanhGioiNgayVietNam() {
         String owner = "00000000-0000-4000-8000-000000000013";
-        Object[][] orders = {           // created_at UTC, trạng thái, tổng tiền, món, số lượng
-            {"2026-10-07T16:59:59Z", "completed", 1000, "Xôi", 1},     // 23:59:59 ngày 07/10 VN: trước kỳ -> bỏ
-            {"2026-10-07T17:00:00Z", "completed", 2000, "Phở", 3},     // 00:00 ngày 08/10 VN: đầu kỳ
-            {"2026-10-08T16:59:59Z", "completed", 4000, "Phở", 1},     // 23:59:59 ngày 08/10 VN
-            {"2026-10-08T17:00:00Z", "completed", 8000, "Bánh mì", 5}, // 00:00 ngày 09/10 VN
-            {"2026-10-09T18:00:00Z", "cancelled", 16000, "Chè", 9},    // 10/10 VN, đã hủy: không tính doanh thu, món
-            {"2026-10-10T01:00:00Z", "pending", 32000, "Chè", 9},      // 10/10 VN, đang chờ
+        Object[][] orders = {           // created_at (giờ VN, như dữ liệu thật), trạng thái, tổng tiền, món, số lượng
+            {"2026-10-07T23:59:59+07:00", "completed", 1000, "Xôi", 1},     // 23:59:59 ngày 07/10: trước kỳ -> bỏ
+            {"2026-10-08T00:00:00+07:00", "completed", 2000, "Phở", 3},     // 00:00 ngày 08/10: đầu kỳ
+            {"2026-10-08T23:59:59+07:00", "completed", 4000, "Phở", 1},     // 23:59:59 ngày 08/10
+            {"2026-10-09T00:00:00+07:00", "completed", 8000, "Bánh mì", 5}, // 00:00 ngày 09/10
+            {"2026-10-10T01:00:00+07:00", "cancelled", 16000, "Chè", 9},    // 10/10, đã hủy: không tính doanh thu, món
+            {"2026-10-10T08:00:00+07:00", "pending", 32000, "Chè", 9},      // 10/10, đang chờ
         };
         for (Object[] o : orders) {
             String oid = UUID.randomUUID().toString();
@@ -542,7 +542,9 @@ class OrderFlowTest {
         assertEquals(BANK_ACC, p.get("account").asText());
         assertEquals("NGUYEN VAN CHU", p.get("holder").asText());
         assertEquals("TDTU " + o.get("pickup_code").asText() + " " + oid.substring(0, 4).toUpperCase(), p.get("note").asText());
-        assertTrue(java.time.Instant.parse(p.get("deadline").asText()).isAfter(java.time.Instant.now().plusSeconds(60)));
+        String deadline = p.get("deadline").asText();
+        assertTrue(deadline.endsWith("+07:00"), deadline);                               // lưu và trả theo giờ Việt Nam
+        assertTrue(java.time.OffsetDateTime.parse(deadline).toInstant().isAfter(java.time.Instant.now().plusSeconds(60)));
         assertFalse(EVENTS.stream().anyMatch(e -> e.startsWith(oid)), "chưa thanh toán: quán chưa được báo");
 
         // tab Chờ tiền của quán thấy đơn; tab Mới (đã thanh toán) chưa thấy

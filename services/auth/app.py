@@ -32,7 +32,7 @@ from starlette.concurrency import run_in_threadpool
 
 from common import config
 from common.app import create_app
-from common.db import Database, now_iso, new_id, paginate, row, transaction
+from common.db import Database, iso, now_iso, new_id, paginate, parse_iso, row, transaction
 from common.errors import ApiError
 from common.http import call
 from common.security import bearer, require_internal
@@ -111,7 +111,7 @@ def login_limits() -> tuple[int, int, int]:
 
 
 def _iso(t: datetime) -> str:
-    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return iso(t)                                        # giờ Việt Nam kèm +07:00 (common/db.py)
 
 
 def attempt_key(email: str, request: Request) -> str:
@@ -134,8 +134,7 @@ def reserve_attempt(conn: sqlite3.Connection, key: str) -> None:
     with transaction(conn):
         r = conn.execute("SELECT fails, window_start, locked_until FROM login_attempts WHERE key=?", (key,)).fetchone()
         if r and r["locked_until"] and r["locked_until"] > _iso(now):
-            wait = int((datetime.strptime(r["locked_until"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-                        - now).total_seconds()) + 1
+            wait = int((_parse_iso(r["locked_until"]) - now).total_seconds()) + 1
             raise ApiError(429, "TOO_MANY_ATTEMPTS",
                            f"Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau {max(1, round(wait / 60))} phút",
                            headers={"Retry-After": str(wait)})
@@ -237,7 +236,7 @@ def otp_hash(otp_id: str, code: str) -> str:
 
 
 def _parse_iso(s: str) -> datetime:
-    return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return parse_iso(s)
 
 
 def new_otp(conn: sqlite3.Connection, user_id: str) -> tuple[str, str]:

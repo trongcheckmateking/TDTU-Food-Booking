@@ -65,7 +65,7 @@ Sơ đồ chi tiết: `docs/diagrams/arch/ARCH_1_otp_flow.png` (luồng OTP), `d
 | Truy vết | Header `X-Request-ID` (xem mục "Truy vết một yêu cầu") |
 | CORS | Chỉ origin trong `CORS_ORIGINS`; preflight cho phép `Authorization, Content-Type, Idempotency-Key, X-Request-ID`; trình duyệt đọc được header `X-Request-ID` (Order thêm `Idempotent-Replay`) |
 | Phân trang | `page` (≥1), `page_size` (1–100) → `{items, total, page, page_size}` |
-| Thời gian | Chuỗi ISO 8601 UTC đến giây: `2026-10-07T03:00:00Z` |
+| Thời gian | Chuỗi ISO 8601 giờ Việt Nam đến giây, kèm múi giờ: `2026-10-07T10:00:00+07:00` (xem DATABASE.md, mục Thời gian) |
 | Tiền | VND, số nguyên (không dùng số thực) |
 
 ## Xác thực và phân quyền

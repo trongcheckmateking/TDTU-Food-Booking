@@ -314,7 +314,7 @@ function createApp() {
   // Bảng tin món mới: tin trong FEED_DAYS ngày, món đang bán của quán đang hoạt động, mỗi quán tối đa FEED_PER_RESTAURANT tin
   app.get('/api/menu-updates', wrap((req, res) => {
     const limit = V.intQuery(req.query, 'limit', 20, 1, 50);
-    const since = new Date(Date.now() - FEED_DAYS * 86400e3).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const since = db.isoVN(new Date(Date.now() - FEED_DAYS * 86400e3));
     const rows = db.all(`SELECT * FROM (
         SELECT u.*, r.name AS restaurant_name, i.name AS item_name, i.description AS item_description, i.price AS price,
                ROW_NUMBER() OVER (PARTITION BY u.restaurant_id ORDER BY u.created_at DESC, u.item_id) AS rn

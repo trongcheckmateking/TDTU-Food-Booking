@@ -362,7 +362,7 @@ class System:
         import bcrypt
         email = email or self.email("admin@test.tdtu.vn")
         conn = self.c.auth_db()
-        ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        ts = time.strftime("%Y-%m-%dT%H:%M:%S+07:00", time.gmtime(time.time() + 7 * 3600))   # giờ VN như dữ liệu thật
         conn.execute("INSERT INTO users (id,name,email,password_hash,role,status,token_version,created_at,updated_at) "
                      "VALUES (?,?,?,?, 'admin', 'active', 0, ?, ?)",
                      (str(uuid.uuid4()), "Admin Test", email, bcrypt.hashpw(b"matkhau123", bcrypt.gensalt(4)).decode(), ts, ts))
