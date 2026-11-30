@@ -218,6 +218,14 @@ def write_render(path_noext, src):
         if fmt == "png":
             args.insert(1, "-Gdpi=150")
         subprocess.run(args, check=True)
+    # Graphviz ghi đường dẫn tuyệt đối của ảnh actor vào SVG (lộ thư mục máy, mở ở máy khác thì mất hình):
+    # đổi thành đường dẫn tương đối tính từ thư mục chứa tệp SVG.
+    svg = f"{path_noext}.svg"
+    rel = os.path.relpath(ACTOR, os.path.dirname(svg)).replace(os.sep, "/")
+    with open(svg, encoding="utf-8") as f:
+        text = f.read()
+    with open(svg, "w", encoding="utf-8") as f:
+        f.write(text.replace(ACTOR, rel))
 
 
 

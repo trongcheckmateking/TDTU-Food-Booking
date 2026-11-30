@@ -56,18 +56,95 @@ Kiểm tra nhanh mọi thứ: `python manage.py doctor`.
 
 ## Cài đặt và chạy
 
-### Windows (PowerShell)
+### Windows: làm lần lượt từng bước (lần đầu)
+
+Cần cài sẵn các phần mềm ở bảng trên và **Docker Desktop** (để chạy PostgreSQL; nếu đã cài PostgreSQL trực tiếp thì không
+cần, xem bước 4). Mọi lệnh gõ trong **PowerShell, đứng ở thư mục dự án** (thư mục có tệp `manage.py`).
+
+**Bước 1. Mở PowerShell tại thư mục dự án và cho phép chạy script**
 
 ```powershell
-cd TDTU_FoodBooking_Final
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass   # nếu PowerShell chặn script
-.\run.ps1 setup       # .venv + thư viện Python, tạo .env, npm ci, go build, mvnw package, kiểm tra môi trường
-.\run.ps1 pg-setup    # tạo user + database PostgreSQL (psql hỏi mật khẩu tài khoản postgres)
-.\run.ps1 start       # chạy 5 service + giao diện, chờ đến khi sẵn sàng
-.\run.ps1 seed        # (tùy chọn) dữ liệu demo, nạp qua REST API
-.\run.ps1 status
-.\run.ps1 stop
+cd C:\duong-dan\toi\TDTU_FoodBooking_Final         # thư mục có manage.py, README.md
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass   # chỉ có tác dụng trong cửa sổ PowerShell này
 ```
+
+**Bước 2. Cài đặt (một lệnh, mất vài phút, cần Internet lần đầu)**
+
+```powershell
+.\run.ps1 setup
+```
+
+Lệnh này tạo môi trường Python `.venv` và cài thư viện, tạo tệp `.env` (khóa bí mật và mật khẩu PostgreSQL ngẫu nhiên),
+cài thư viện Node.js cho Restaurant, build Notification (Go) và Order (Java), rồi kiểm tra môi trường. Dòng cuối nhắc
+bước tạo PostgreSQL là đúng, làm tiếp bước 3.
+
+**Bước 3. Mở Docker Desktop và chờ nó sẵn sàng**
+
+Mở ứng dụng Docker Desktop, chờ góc dưới bên trái báo **Engine running**. Kiểm tra trong PowerShell:
+
+```powershell
+docker info        # in thông tin máy chủ Docker là được; báo "failed to connect" nghĩa là Docker Desktop chưa chạy
+```
+
+**Bước 4. Tạo PostgreSQL cho Notification (chỉ làm một lần)**
+
+```powershell
+docker compose -f services/notification/docker-compose.postgres.yml --env-file .env up -d
+```
+
+Lệnh tạo container `notification-postgres-1` với đúng mật khẩu trong `.env` của bạn. Container tự chạy lại mỗi khi
+Docker Desktop mở. Đã cài PostgreSQL trực tiếp trên máy thì thay lệnh trên bằng `.\run.ps1 pg-setup`.
+
+**Bước 5. Kiểm tra môi trường**
+
+```powershell
+.\run.ps1 doctor   # mọi dòng phải "OK"; dòng nào lỗi thì xem mục "Lỗi thường gặp" ở cuối tệp
+```
+
+**Bước 6. Chạy hệ thống**
+
+```powershell
+.\run.ps1 start    # chạy 5 service + MockMail + giao diện, chờ đến khi sẵn sàng (khoảng 30-60 giây)
+.\run.ps1 status   # 7 dòng phải "OK"
+```
+
+**Bước 7. Nạp dữ liệu demo (lần đầu)**
+
+```powershell
+.\run.ps1 seed                                          # 6 tài khoản demo, 4 quán, vài đơn và đánh giá
+.\.venv\Scripts\python.exe scripts\seed_restaurants_q7.py   # thêm 20 quán mẫu quanh TDTU có ảnh (xem mục bên dưới)
+```
+
+**Bước 8. Mở trình duyệt**
+
+Vào **http://127.0.0.1:8000** và đăng nhập bằng tài khoản demo (mục "Tài khoản demo" bên dưới), ví dụ
+`admin@demo.tdtu.vn` / `Admin@123`, `sv1@demo.tdtu.vn` / `Demo@123`. Swagger của từng service: mục "Địa chỉ sau khi start".
+
+### Windows: những lần chạy sau
+
+```powershell
+cd C:\duong-dan\toi\TDTU_FoodBooking_Final
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+# Mở Docker Desktop trước (PostgreSQL của Notification nằm trong Docker)
+.\run.ps1 start
+# ... dùng hệ thống ...
+.\run.ps1 stop     # tắt khi xong; dữ liệu giữ nguyên cho lần sau
+```
+
+Không cần cài lại, không cần `seed` lại. Muốn xóa sạch dữ liệu và nạp lại từ đầu: `.\run.ps1 stop`, rồi
+`.\run.ps1 reset-demo --yes`, rồi chạy lại lệnh nạp 20 quán ở bước 7.
+
+**Gõ lệnh `python ...` trực tiếp** (thay cho `.\run.ps1 ...`): phải bật môi trường `.venv` trước, nếu không sẽ báo
+`No module named 'bcrypt'` (hoặc `fastapi`):
+
+```powershell
+.\.venv\Scripts\Activate.ps1       # đầu dòng lệnh hiện (.venv) là được
+python manage.py start
+```
+
+**Lưu ý:** cách chạy trên (`run.ps1` / `manage.py`) và cách chạy cả hệ thống bằng Docker (`docker compose up`, mục
+"Chạy thử với người dùng thật") dùng chung các cổng 8000–8005 và 9000, nên **chỉ chạy một trong hai**. Đang chạy bản
+Docker thì `docker compose down` trước khi `.\run.ps1 start` (không thêm `-v`, `-v` xóa dữ liệu).
 
 ### Linux / macOS
 
@@ -314,6 +391,10 @@ python scripts/demo_concurrency.py                     # demo đồng thời: Id
 python -m playwright install chromium && python -m pytest tests/ui   # cần hệ thống đang chạy với dữ liệu demo
 ```
 
+`tests/ui` chạy trên hệ thống **đang chạy** (mặc định `http://127.0.0.1:8000`, đổi bằng `UI_BASE_URL`) và tạo thêm tài
+khoản, quán, đơn thử nghiệm vào dữ liệu đó; các test OTP cần chế độ thư giả lập (để trống `EMAIL_SMTP_*`). Đừng chạy trên
+dữ liệu dùng để trình bày; chạy xong thì `reset-demo --yes` để dọn.
+
 Test tích hợp/E2E cần đã `build` và có PostgreSQL (dùng `NOTIFICATION_TEST_DB_URL` nếu đặt, nếu không dùng
 `NOTIFICATION_DB_URL` trong `.env`, mỗi lần chạy tạo một schema riêng rồi xóa). Không đụng dữ liệu trong `data/`.
 Postman: import `docs/postman/*.json`, chạy thư mục "0. Luồng demo". Kết quả đã chạy: `docs/TEST_REPORT.md`.
@@ -341,9 +422,13 @@ Postman: import `docs/postman/*.json`, chạy thư mục "0. Luồng demo". Kế
 
 | Hiện tượng | Cách xử lý |
 | --- | --- |
+| `.\run.ps1 cannot be loaded because running scripts is disabled` | Chạy `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` rồi chạy lại lệnh |
+| `No module named 'bcrypt'` / `'fastapi'` khi gõ `python manage.py ...` | Chưa bật `.venv`: chạy `.\.venv\Scripts\Activate.ps1` (hoặc dùng `.\run.ps1 ...`). Chưa có `.venv`: `.\run.ps1 setup` |
 | `Thiếu cấu hình ...` | `python manage.py init-env` |
-| `Không kết nối được PostgreSQL` khi start | Bật PostgreSQL (hoặc Docker), chạy `python manage.py pg-setup`; kiểm tra `NOTIFICATION_DB_URL` |
-| `password authentication failed` (Notification) | Mật khẩu trong `.env` khác DB: chạy lại `pg-setup` (cập nhật mật khẩu user) |
+| `Không kết nối được PostgreSQL cho Notification (127.0.0.1:5432)` | Thường do **Docker Desktop chưa mở**: mở Docker Desktop, chờ "Engine running", rồi `docker start notification-postgres-1` (hoặc chạy lại lệnh ở bước 4) và `.\run.ps1 start`. Cài PostgreSQL trực tiếp thì bật dịch vụ PostgreSQL và chạy `pg-setup` |
+| `docker info` báo `failed to connect to the docker API` | Docker Desktop chưa chạy: mở ứng dụng Docker Desktop và chờ "Engine running" |
+| `password authentication failed` (Notification) | Mật khẩu trong `.env` khác với database đã tạo trước đó (ví dụ giải nén dự án ra thư mục mới, `init-env` sinh mật khẩu mới nhưng container PostgreSQL cũ vẫn dùng mật khẩu cũ). Cách 1: chép 2 dòng `POSTGRES_PASSWORD` và `NOTIFICATION_DB_URL` từ `.env` cũ sang. Cách 2 (xóa dữ liệu thông báo cũ): `docker compose -f services/notification/docker-compose.postgres.yml --env-file .env down -v` rồi chạy lại lệnh ở bước 4. Cài PostgreSQL trực tiếp: chạy lại `pg-setup` |
+| `Cổng đang bị chiếm: mock_email:9000` (hoặc 8000–8005) | Đang chạy bản Docker của cả hệ thống: `docker compose down` (không thêm `-v`). Hoặc lần chạy trước chưa tắt: `.\run.ps1 stop` |
 | `Chưa có order-service.jar` / `Chưa build Notification` | `python manage.py build` (cần JDK + Internet cho Maven lần đầu; cần Go) |
 | `Restaurant chưa cài thư viện` | `python manage.py build --only restaurant` |
 | Node báo không có `node:sqlite` | Cài Node.js 22.13 trở lên |

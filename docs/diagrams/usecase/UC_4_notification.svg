@@ -18,7 +18,7 @@
 <!-- SV -->
 <g id="node1" class="node">
 <title>SV</title>
-<image xlink:href="C:\Users\admin\Downloads\TDTU_FoodBooking_Final\TDTU_FoodBooking_Final\docs\diagrams\actor.png" width="57.6px" height="96px" preserveAspectRatio="xMinYMin meet" x="-4.26326e-14" y="-248"/>
+<image xlink:href="../actor.png" width="57.6px" height="96px" preserveAspectRatio="xMinYMin meet" x="-4.26326e-14" y="-248"/>
 <text xml:space="preserve" text-anchor="middle" x="28.8" y="-150.35" font-family="DejaVu Sans" font-size="12.00">Sinh viên</text>
 </g>
 <!-- n2 -->
@@ -57,7 +57,7 @@
 <!-- CQ -->
 <g id="node2" class="node">
 <title>CQ</title>
-<image xlink:href="C:\Users\admin\Downloads\TDTU_FoodBooking_Final\TDTU_FoodBooking_Final\docs\diagrams\actor.png" width="57.6px" height="96px" preserveAspectRatio="xMinYMin meet" x="-4.26326e-14" y="-115"/>
+<image xlink:href="../actor.png" width="57.6px" height="96px" preserveAspectRatio="xMinYMin meet" x="-4.26326e-14" y="-115"/>
 <text xml:space="preserve" text-anchor="middle" x="28.8" y="-17.35" font-family="DejaVu Sans" font-size="12.00">Chủ quán</text>
 </g>
 <!-- n1 -->
@@ -84,7 +84,7 @@
 <!-- AD -->
 <g id="node3" class="node">
 <title>AD</title>
-<image xlink:href="C:\Users\admin\Downloads\TDTU_FoodBooking_Final\TDTU_FoodBooking_Final\docs\diagrams\actor.png" width="57.6px" height="96px" preserveAspectRatio="xMinYMin meet" x="490.356" y="-361"/>
+<image xlink:href="../actor.png" width="57.6px" height="96px" preserveAspectRatio="xMinYMin meet" x="490.356" y="-361"/>
 <text xml:space="preserve" text-anchor="middle" x="519.16" y="-263.35" font-family="DejaVu Sans" font-size="12.00">Admin</text>
 </g>
 <!-- n4&#45;&gt;n3 -->
