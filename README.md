@@ -122,9 +122,10 @@ Trang `/docs` của Restaurant, Order, Notification, Review tải Swagger UI t�
 
 Ngoài 4 quán của `seed`, có thể nạp thêm **20 quán mẫu** quanh Đại học Tôn Đức Thắng: 10 chủ quán (mỗi người 2 quán, mật khẩu
 `Demo@123`), mỗi quán 8-9 món chia theo danh mục (Món chính, Món ăn kèm, Đồ uống, Tráng miệng), đã được admin duyệt nên hiện
-ngay ở trang sinh viên; vài món để trạng thái hết hàng; mỗi quán có một **ảnh đại diện minh họa** (vẽ bằng emoji món ăn trên nền
-màu, không phải ảnh chụp, nằm trong `scripts/q7_images/`, vẽ lại bằng `python scripts/make_q7_images.py` cần Playwright). Chạy lại
-không tạo trùng; quán đã có ảnh thì giữ nguyên ảnh.
+ngay ở trang sinh viên; vài món để trạng thái hết hàng; mỗi quán có một **ảnh đại diện là ảnh chụp thật của món tương ứng** (lấy từ
+Wikimedia Commons theo giấy phép mở, nằm trong `scripts/q7_images/`, nguồn và tác giả ghi ở `scripts/q7_images/CREDITS.md`; ảnh chỉ
+minh họa loại món, không phải ảnh của quán). Chạy lại không tạo trùng; quán đã có ảnh thì giữ nguyên, thêm `--refresh-images` (hoặc
+`seed(refresh_images=True)`) để thay bằng ảnh trong thư mục.
 
 ```powershell
 python scripts/seed_restaurants_q7.py                                   # hệ thống chạy bằng manage.py

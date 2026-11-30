@@ -6,8 +6,9 @@ không phải quán có thật; không dùng tên / số điện thoại / tài 
 (chủ tài khoản ghi "TAI KHOAN DEMO", giao diện cảnh báo không chuyển tiền thật).
 
 Gồm 10 tài khoản chủ quán (mỗi người 2 quán), 20 quán đã được admin duyệt (hiện ra ở trang sinh viên), 8-9 món mỗi quán
-chia theo danh mục, và một ảnh đại diện MINH HỌA (vẽ bằng emoji, không phải ảnh chụp) cho mỗi quán trong scripts/q7_images/.
-Chạy lại không tạo trùng (quán, món và ảnh đã có được giữ nguyên).
+chia theo danh mục, và một ảnh đại diện cho mỗi quán trong scripts/q7_images/ (ảnh chụp thật của món tương ứng, lấy từ Wikimedia
+Commons theo giấy phép mở, nguồn và tác giả ghi trong scripts/q7_images/CREDITS.md; chỉ minh họa loại món, không phải ảnh của quán).
+Chạy lại không tạo trùng (quán, món và ảnh đã có được giữ nguyên); seed(refresh_images=True) tải ảnh mới thay ảnh cũ.
 
     python scripts/seed_restaurants_q7.py                    # hệ thống chạy bằng manage.py (đọc .env)
     docker compose cp scripts auth:/app/                     # Docker: chạy TRONG container auth
@@ -24,7 +25,7 @@ if __name__ == "__main__":
 from scripts.seed_data import ADMIN, ADMIN_PASSWORD, DEMO_PASSWORD, Api  # noqa: E402
 
 AREA = "Tân Phong, Q7"
-IMAGES = Path(__file__).resolve().parent / "q7_images"      # 01.jpg ... 20.jpg theo thứ tự RESTAURANTS (python scripts/make_q7_images.py)
+IMAGES = Path(__file__).resolve().parent / "q7_images"      # 01.jpg ... 20.jpg (1600x900) theo thứ tự RESTAURANTS; nguồn: CREDITS.md
 
 # email, họ tên, số điện thoại, mã ngân hàng (có trong GET /api/banks), số tài khoản DEMO
 OWNERS = [
@@ -239,7 +240,7 @@ SOLD_OUT = {("Phở Bắc Hà Nội Xưa", "Phở đặc biệt"), ("Mì Quảng
             ("Gà Rán Giòn Tan 7", "Combo 3 miếng + khoai + nước")}
 
 
-def seed() -> dict:
+def seed(refresh_images: bool = False) -> dict:
     from services.auth.admin_tools import create_admin, mark_email_verified
     api = Api()
     counts = {"owners": 0, "restaurants": 0, "menu_items": 0, "approved": 0, "images": 0}
@@ -273,7 +274,7 @@ def seed() -> dict:
                             json={"name": name, "address": address, "description": desc, "open_time": op, "close_time": cl})
             counts["restaurants"] += 1
         image = IMAGES / f"{index:02d}.jpg"
-        if not rest.get("image_url") and image.is_file():       # ảnh đại diện minh họa; quán đã có ảnh thì giữ nguyên
+        if image.is_file() and (refresh_images or not rest.get("image_url")):   # quán đã có ảnh thì giữ nguyên, trừ khi refresh
             up = api.s.post(api.url["restaurant"] + "/api/uploads", data=image.read_bytes(), timeout=60,
                             headers={**token, "Content-Type": "image/jpeg"})
             if up.status_code != 201:
@@ -300,4 +301,4 @@ def seed() -> dict:
 
 
 if __name__ == "__main__":
-    print("Đã nạp quán mẫu quanh TDTU:", seed())
+    print("Đã nạp quán mẫu quanh TDTU:", seed(refresh_images="--refresh-images" in sys.argv))

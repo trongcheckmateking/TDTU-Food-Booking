@@ -83,9 +83,22 @@ def _jpeg_size(data: bytes) -> tuple[int, int]:
 def test_each_restaurant_has_a_valid_illustration():
     for index, (_, name, *_rest) in enumerate(q7.RESTAURANTS, start=1):
         path = q7.IMAGES / f"{index:02d}.jpg"
-        assert path.is_file(), f"thiếu ảnh {path.name} của {name} (python scripts/make_q7_images.py)"
+        assert path.is_file(), f"thiếu ảnh {path.name} của {name}"
         data = path.read_bytes()
         assert data[:3] == b"\xff\xd8\xff" and data.endswith(b"\xff\xd9"), path.name
         assert len(data) <= 2 * 1024 * 1024, (path.name, len(data))                       # giới hạn tải ảnh của Restaurant
         assert _jpeg_size(data) == (1600, 900), path.name                                  # 16:9 như ảnh bìa của ứng dụng
     assert len(list(q7.IMAGES.glob("*.jpg"))) == len(q7.RESTAURANTS)
+
+
+def test_photo_credits_cover_every_image_with_open_licenses():
+    """Ảnh thật lấy từ Wikimedia Commons: mỗi ảnh phải có dòng ghi nguồn, tác giả và giấy phép mở (không NC / ND)."""
+    text = (q7.IMAGES / "CREDITS.md").read_text(encoding="utf-8")
+    rows = [ln for ln in text.splitlines() if re.match(r"\| `\d{2}\.jpg` \|", ln)]
+    assert [ln.split("`")[1] for ln in rows] == [f"{i:02d}.jpg" for i in range(1, 21)]
+    for ln in rows:
+        cols = [c.strip() for c in ln.strip("|").split("|")]
+        assert len(cols) == 6 and cols[3] and cols[3] != "Không rõ", ln                       # có tên tác giả
+        assert re.search(r"CC BY|CC0|Public domain", cols[4]) and not re.search(r"NC|ND", cols[4]), ln
+        assert "commons.wikimedia.org/wiki/File:" in cols[5], ln                              # có đường dẫn trang ảnh gốc
+    assert q7.IMAGES.joinpath("CREDITS.md").is_file() and "không phải ảnh của quán" in text
