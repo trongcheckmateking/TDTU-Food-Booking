@@ -66,3 +66,26 @@ def test_owner_accounts_are_demo_only_and_unique():
     assert not set(emails) & {u[0] for u in seed_data.USERS}
     # không trùng tên với 4 quán demo của seed_data.py
     assert not {r[1] for r in q7.RESTAURANTS} & {r[2] for r in seed_data.RESTAURANTS}
+
+
+def _jpeg_size(data: bytes) -> tuple[int, int]:
+    """(rộng, cao) của JPEG, đọc từ marker SOF (không cần Pillow)."""
+    i = 2
+    while i < len(data):
+        assert data[i] == 0xFF, "JPEG hỏng"
+        marker, length = data[i + 1], int.from_bytes(data[i + 2:i + 4], "big")
+        if marker in (0xC0, 0xC1, 0xC2):
+            return int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
+        i += 2 + length
+    raise AssertionError("không thấy SOF")
+
+
+def test_each_restaurant_has_a_valid_illustration():
+    for index, (_, name, *_rest) in enumerate(q7.RESTAURANTS, start=1):
+        path = q7.IMAGES / f"{index:02d}.jpg"
+        assert path.is_file(), f"thiếu ảnh {path.name} của {name} (python scripts/make_q7_images.py)"
+        data = path.read_bytes()
+        assert data[:3] == b"\xff\xd8\xff" and data.endswith(b"\xff\xd9"), path.name
+        assert len(data) <= 2 * 1024 * 1024, (path.name, len(data))                       # giới hạn tải ảnh của Restaurant
+        assert _jpeg_size(data) == (1600, 900), path.name                                  # 16:9 như ảnh bìa của ứng dụng
+    assert len(list(q7.IMAGES.glob("*.jpg"))) == len(q7.RESTAURANTS)

@@ -6,7 +6,8 @@ không phải quán có thật; không dùng tên / số điện thoại / tài 
 (chủ tài khoản ghi "TAI KHOAN DEMO", giao diện cảnh báo không chuyển tiền thật).
 
 Gồm 10 tài khoản chủ quán (mỗi người 2 quán), 20 quán đã được admin duyệt (hiện ra ở trang sinh viên), 8-9 món mỗi quán
-chia theo danh mục. Chạy lại không tạo trùng (quán và món đã có theo tên được giữ nguyên).
+chia theo danh mục, và một ảnh đại diện MINH HỌA (vẽ bằng emoji, không phải ảnh chụp) cho mỗi quán trong scripts/q7_images/.
+Chạy lại không tạo trùng (quán, món và ảnh đã có được giữ nguyên).
 
     python scripts/seed_restaurants_q7.py                    # hệ thống chạy bằng manage.py (đọc .env)
     docker compose cp scripts auth:/app/                     # Docker: chạy TRONG container auth
@@ -23,6 +24,7 @@ if __name__ == "__main__":
 from scripts.seed_data import ADMIN, ADMIN_PASSWORD, DEMO_PASSWORD, Api  # noqa: E402
 
 AREA = "Tân Phong, Q7"
+IMAGES = Path(__file__).resolve().parent / "q7_images"      # 01.jpg ... 20.jpg theo thứ tự RESTAURANTS (python scripts/make_q7_images.py)
 
 # email, họ tên, số điện thoại, mã ngân hàng (có trong GET /api/banks), số tài khoản DEMO
 OWNERS = [
@@ -240,7 +242,7 @@ SOLD_OUT = {("Phở Bắc Hà Nội Xưa", "Phở đặc biệt"), ("Mì Quảng
 def seed() -> dict:
     from services.auth.admin_tools import create_admin, mark_email_verified
     api = Api()
-    counts = {"owners": 0, "restaurants": 0, "menu_items": 0, "approved": 0}
+    counts = {"owners": 0, "restaurants": 0, "menu_items": 0, "approved": 0, "images": 0}
     create_admin(ADMIN[0], ADMIN[1], ADMIN_PASSWORD)
     admin = api.login(ADMIN[0], ADMIN_PASSWORD)
 
@@ -261,7 +263,7 @@ def seed() -> dict:
             api.call("PUT", "auth", "/api/users/me/payout", token, json={**bank, "password": DEMO_PASSWORD})
         owners.append(token)
 
-    for owner, name, address, desc, op, cl, items in RESTAURANTS:
+    for index, (owner, name, address, desc, op, cl, items) in enumerate(RESTAURANTS, start=1):
         token = owners[owner]
         mine = {r["name"]: r for r in api.call("GET", "restaurant", "/api/restaurants/mine", token)}
         if name in mine:
@@ -270,6 +272,14 @@ def seed() -> dict:
             rest = api.call("POST", "restaurant", "/api/restaurants", token,
                             json={"name": name, "address": address, "description": desc, "open_time": op, "close_time": cl})
             counts["restaurants"] += 1
+        image = IMAGES / f"{index:02d}.jpg"
+        if not rest.get("image_url") and image.is_file():       # ảnh đại diện minh họa; quán đã có ảnh thì giữ nguyên
+            up = api.s.post(api.url["restaurant"] + "/api/uploads", data=image.read_bytes(), timeout=60,
+                            headers={**token, "Content-Type": "image/jpeg"})
+            if up.status_code != 201:
+                raise RuntimeError(f"Tải ảnh {image.name}: {up.status_code} {up.text[:200]}")
+            api.call("PATCH", "restaurant", f"/api/restaurants/{rest['id']}", token, json={"image_url": up.json()["url"]})
+            counts["images"] += 1
         existing = {m["name"]: m for m in api.call("GET", "restaurant", f"/api/restaurants/{rest['id']}/menu", token,
                                                    params={"all": "true"})}
         for item, price, category, idesc in items:
