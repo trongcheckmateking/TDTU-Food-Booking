@@ -17,6 +17,7 @@ ROLES = {
     "GET /": PUB, "GET /health": PUB,
     "POST /api/users/register": PUB, "POST /api/users/login": PUB, "GET /api/users/me": ANY,
     "POST /api/users/token": PUB, "POST /api/users/verify-otp": PUB, "POST /api/users/resend-otp": PUB,
+    "POST /api/users/forgot-password": PUB, "POST /api/users/reset-password": PUB,
     "PATCH /api/users/me": ANY, "POST /api/users/logout": ANY, "GET /api/users": AD, "GET /api/users/{user_id}": AD,
     "PATCH /api/users/{user_id}/role": AD, "PATCH /api/users/{user_id}/status": AD,
     "PUT /api/users/me/avatar": ANY, "DELETE /api/users/me/avatar": ANY, "GET /avatars/{name}": PUB,

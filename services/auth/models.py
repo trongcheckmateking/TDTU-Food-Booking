@@ -47,6 +47,18 @@ CREATE TABLE IF NOT EXISTS otp_codes (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_otp_user ON otp_codes(user_id, purpose, created_at);
+-- Mã OTP đặt lại mật khẩu (quên mật khẩu): bảng riêng vì otp_codes có CHECK purpose chỉ cho 'verify_email' (SQLite không
+-- sửa được CHECK trên bảng đã có). Cùng quy tắc: chỉ lưu HMAC-SHA256(JWT_SECRET, "reset:<id>:<mã>"), không lưu mã.
+CREATE TABLE IF NOT EXISTS password_reset_codes (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash  TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    attempts   INTEGER NOT NULL DEFAULT 0,              -- số lần nhập sai (đủ OTP_MAX_ATTEMPTS thì khóa mã)
+    used_at    TEXT,                                    -- đã đặt lại thành công, hoặc bị thay bằng mã mới
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reset_user ON password_reset_codes(user_id, created_at);
 -- Đăng nhập sai liên tiếp theo cặp (email, IP): quá ngưỡng thì khóa tạm, chống dò mật khẩu
 CREATE TABLE IF NOT EXISTS login_attempts (
     key          TEXT PRIMARY KEY,                 -- email|ip
@@ -170,6 +182,39 @@ class OtpResendOut(BaseModel):
     detail: str
     otp_sent: bool = Field(description="false: email chưa đăng ký / đã xác nhận, hoặc gửi thư lỗi (bấm gửi lại sau)")
     resend_after: int = Field(description="Số giây tối thiểu trước khi được gửi lại mã")
+
+
+class ForgotPasswordIn(BaseModel):
+    model_config = STRICT
+    email: EmailStr
+
+    @field_validator("email")
+    @classmethod
+    def _lower(cls, v: str) -> str:
+        return v.lower()
+
+
+class ForgotPasswordOut(BaseModel):
+    detail: str
+    resend_after: int = Field(description="Số giây tối thiểu trước khi được yêu cầu gửi lại mã")
+
+
+class ResetPasswordIn(BaseModel):
+    model_config = STRICT
+    email: EmailStr
+    code: str = Field(pattern=OTP_CODE, description="Mã 6 chữ số trong email đặt lại mật khẩu")
+    new_password: str = Field(min_length=8, max_length=72, description="Mật khẩu mới: từ 8 ký tự, có cả chữ và số")
+
+    @field_validator("email")
+    @classmethod
+    def _lower(cls, v: str) -> str:
+        return v.lower()
+
+    _pw = field_validator("new_password")(_password_rules)
+
+
+class ResetPasswordOut(BaseModel):
+    detail: str
 
 
 class ProfileUpdate(BaseModel):

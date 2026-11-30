@@ -37,6 +37,7 @@ import (
 const sendingStale = 30 * time.Second
 
 const otpSubject = "TDTU Food - Mã xác nhận email"
+const resetSubject = "TDTU Food - Mã đặt lại mật khẩu"
 
 var otpCodeRe = regexp.MustCompile(`^[0-9]{6}$`)
 
@@ -138,8 +139,8 @@ func parseEmailRequest(raw []byte) (EmailRequest, error) {
 	if v, ok := val["template"]; ok && v != "otp" {
 		errs = append(errs, FieldError{"template", "phải là một trong: otp"})
 	}
-	if v, ok := val["purpose"]; ok && v != "verify_email" {
-		errs = append(errs, FieldError{"purpose", "phải là một trong: verify_email"})
+	if v, ok := val["purpose"]; ok && v != "verify_email" && v != "reset_password" {
+		errs = append(errs, FieldError{"purpose", "phải là một trong: verify_email, reset_password"})
 	}
 	if v, ok := val["code"]; ok && !otpCodeRe.MatchString(v) {
 		errs = append(errs, FieldError{"code", "phải gồm đúng 6 chữ số"})
@@ -166,6 +167,11 @@ func parseEmailRequest(raw []byte) (EmailRequest, error) {
 // ProviderEmailRequest của Unit 20.
 func buildProviderPayload(req EmailRequest) map[string]any {
 	minutes := int(math.Ceil(float64(req.ExpiresIn) / 60))
+	if req.Purpose == "reset_password" {
+		content := fmt.Sprintf("Mã đặt lại mật khẩu TDTU Food của bạn là %s. Mã có hiệu lực %d phút. "+
+			"Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này và đừng chia sẻ mã cho bất kỳ ai.", req.Code, minutes)
+		return map[string]any{"to": req.To, "subject": resetSubject, "content": content, "tag": "otp"}
+	}
 	content := fmt.Sprintf("Mã xác nhận email TDTU Food của bạn là %s. Mã có hiệu lực %d phút. "+
 		"Không chia sẻ mã này cho bất kỳ ai, kể cả người tự xưng là nhân viên TDTU Food.", req.Code, minutes)
 	return map[string]any{"to": req.To, "subject": otpSubject, "content": content, "tag": "otp"}

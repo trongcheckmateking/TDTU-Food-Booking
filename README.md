@@ -125,6 +125,10 @@ cung cấp email giả lập MockMail → giao diện hiện form nhập mã →
 báo `EMAIL_NOT_VERIFIED` và mở form nhập mã. Đăng ký rồi tải lại trang khi chưa nhập mã thì đăng ký lại cùng email được (cập nhật thông tin, gửi mã mới). Sai 5 lần thì mã bị khóa; gửi lại mã cách nhau tối thiểu 60 giây, tối đa
 5 mã / giờ. Notification hoặc MockMail lỗi thì đăng ký vẫn thành công (`otp_sent=false`), bấm *Gửi lại mã* sau.
 
+**Quên mật khẩu:** ở form đăng nhập bấm *Quên mật khẩu?* → nhập email → nhận mã 6 số qua email → nhập mã + mật khẩu mới. Cùng
+quy tắc OTP (sai 5 lần khóa mã, gửi lại cách nhau 60 giây); đặt lại xong mọi phiên đăng nhập cũ bị thu hồi. Email chưa đăng ký
+vẫn thấy cùng màn hình (không lộ email nào đã đăng ký) nhưng không có thư.
+
 **Gửi mã tới hộp thư thật:** điền `EMAIL_SMTP_HOST`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD` trong `.env` (Gmail + mật
 khẩu ứng dụng, các bước ở [`docs/DEPLOY.md`](docs/DEPLOY.md)) rồi khởi động lại; đăng ký bằng email thật là nhận được mã.
 

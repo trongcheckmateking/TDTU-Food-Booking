@@ -1241,6 +1241,233 @@
           ]
         },
         {
+          "name": "12. Quên mật khẩu: yêu cầu mã (luôn 202)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{auth_url}}/api/users/forgot-password",
+              "host": [
+                "{{auth_url}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "forgot-password"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{otp_email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"202\", () => pm.response.to.have.status(202));",
+                  "pm.test(\"không có otp_sent (không lộ email)\", () => pm.expect(pm.response.json()).to.not.have.property(\"otp_sent\"));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"otp_wrong\", \"000000\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13. Đọc mã đặt lại trong hộp thư MockMail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{email_api_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{mock_email_url}}/api/emails?to={{otp_email}}&limit=1",
+              "host": [
+                "{{mock_email_url}}"
+              ],
+              "path": [
+                "api",
+                "emails"
+              ],
+              "query": [
+                {
+                  "key": "to",
+                  "value": "{{otp_email}}"
+                },
+                {
+                  "key": "limit",
+                  "value": "1"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "const it = pm.response.json().items[0];",
+                  "pm.test(\"có thư mã xác nhận\", () => pm.expect(it).to.be.ok);",
+                  "const m = /\\b(\\d{6})\\b/.exec(it.content);",
+                  "pm.test(\"thư có mã 6 số\", () => pm.expect(m).to.be.ok);",
+                  "const code = m[1];                      // không console.log mã",
+                  "pm.collectionVariables.set(\"otp_code\", code);",
+                  "pm.collectionVariables.set(\"otp_wrong\", code === \"000000\" ? \"111111\" : \"000000\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14. Đặt lại mật khẩu bằng mã sai -> 400 OTP_INVALID",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{auth_url}}/api/users/reset-password",
+              "host": [
+                "{{auth_url}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "reset-password"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{otp_email}}\",\n  \"code\": \"{{otp_wrong}}\",\n  \"new_password\": \"MatKhauMoi99\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 OTP_INVALID\", () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql(\"OTP_INVALID\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15. Đặt lại mật khẩu bằng mã đúng -> 200",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{auth_url}}/api/users/reset-password",
+              "host": [
+                "{{auth_url}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "reset-password"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{otp_email}}\",\n  \"code\": \"{{otp_code}}\",\n  \"new_password\": \"MatKhauMoi99\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "16. Đăng nhập bằng mật khẩu mới -> 200",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{auth_url}}/api/users/login",
+              "host": [
+                "{{auth_url}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{otp_email}}\",\n  \"password\": \"MatKhauMoi99\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "11. Admin xem nhật ký email (không có mã OTP)",
           "request": {
             "method": "GET",
@@ -1463,6 +1690,66 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"sv.moi@student.tdtu.edu.vn\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/users/forgot-password – Quên mật khẩu: gửi mã OTP 6 số tới email để đặt lại mật khẩu",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{auth_url}}/api/users/forgot-password",
+              "host": [
+                "{{auth_url}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "forgot-password"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"sv.moi@student.tdtu.edu.vn\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/users/reset-password – Đặt lại mật khẩu bằng mã OTP trong email (đúng mã thì đổi mật khẩu, mọi phiên đăng nhập cũ bị thu hồi)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{auth_url}}/api/users/reset-password",
+              "host": [
+                "{{auth_url}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "reset-password"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"sv.moi@student.tdtu.edu.vn\",\n  \"code\": \"giá trị\",\n  \"new_password\": \"giá trị\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

@@ -50,7 +50,7 @@ func TestParseEmailRequest(t *testing.T) {
 		"email quá dài":      func(m map[string]any) { m["to"] = strings.Repeat("a", 250) + "@x.vn" },
 		"to rỗng":            func(m map[string]any) { m["to"] = "  " },
 		"template khác":      func(m map[string]any) { m["template"] = "welcome" },
-		"purpose khác":       func(m map[string]any) { m["purpose"] = "reset_password" },
+		"purpose khác":       func(m map[string]any) { m["purpose"] = "change_phone" },
 		"mã 5 số":            func(m map[string]any) { m["code"] = "12345" },
 		"mã có chữ":          func(m map[string]any) { m["code"] = "12a456" },
 		"mã là số":           func(m map[string]any) { m["code"] = 123456 },
@@ -101,6 +101,24 @@ func TestBuildProviderPayload(t *testing.T) {
 	}
 	if c := buildProviderPayload(EmailRequest{Code: testCode, ExpiresIn: 61})["content"].(string); !strings.Contains(c, "2 phút") {
 		t.Fatalf("61 giây làm tròn lên 2 phút: %s", c)
+	}
+}
+
+func TestBuildProviderPayloadResetPassword(t *testing.T) {
+	m := buildProviderPayload(EmailRequest{To: "sv1@student.tdtu.edu.vn", Purpose: "reset_password", Code: testCode, ExpiresIn: 300})
+	if len(m) != 4 || m["subject"] != "TDTU Food - Mã đặt lại mật khẩu" || m["tag"] != "otp" {
+		t.Fatalf("payload sai: %v", m)
+	}
+	content := m["content"].(string)
+	if !strings.Contains(content, testCode) || !strings.Contains(content, "5 phút") || !strings.Contains(content, "đặt lại mật khẩu") {
+		t.Fatalf("content phải có mã, số phút và nói rõ là đặt lại mật khẩu: %s", content)
+	}
+	if v := buildProviderPayload(EmailRequest{Purpose: "verify_email", Code: testCode, ExpiresIn: 300}); v["subject"] != "TDTU Food - Mã xác nhận email" {
+		t.Fatalf("verify_email vẫn dùng tiêu đề xác nhận email: %v", v)
+	}
+	req, err := parseEmailRequest([]byte(`{"to":"sv1@student.tdtu.edu.vn","template":"otp","purpose":"reset_password","code":"123456","user_id":"3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b","expires_in_seconds":300,"idempotency_key":"reset-0123456789"}`))
+	if err != nil || req.Purpose != "reset_password" {
+		t.Fatalf("reset_password phải hợp lệ: %v %v", req, err)
 	}
 }
 

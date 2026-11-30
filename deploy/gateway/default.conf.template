@@ -104,6 +104,17 @@ server {
         error_page 502 503 504 = @unavailable;
         proxy_pass http://tdtu_auth/api/users/resend-otp;
     }
+    # Quên mật khẩu: yêu cầu gửi mã và đặt lại bằng mã (đoán mã / spam thư) cùng giới hạn với đăng nhập
+    location = /svc/auth/api/users/forgot-password {
+        limit_req zone=tdtu_login burst=60 nodelay;
+        error_page 502 503 504 = @unavailable;
+        proxy_pass http://tdtu_auth/api/users/forgot-password;
+    }
+    location = /svc/auth/api/users/reset-password {
+        limit_req zone=tdtu_login burst=60 nodelay;
+        error_page 502 503 504 = @unavailable;
+        proxy_pass http://tdtu_auth/api/users/reset-password;
+    }
     # Đăng nhập dạng form OAuth2 (Unit 18): cùng giới hạn với /login
     location = /svc/auth/api/users/token {
         limit_req zone=tdtu_login burst=60 nodelay;

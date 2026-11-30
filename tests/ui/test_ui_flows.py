@@ -546,6 +546,75 @@ def test_reregister_after_refresh_before_entering_otp(browser):
     r.close()
 
 
+def test_forgot_password_with_otp(browser):
+    """Quên mật khẩu: link ngoài form đăng nhập -> nhập email -> nhận mã -> nhập mã + mật khẩu mới -> đăng nhập bằng mật
+    khẩu mới (mật khẩu cũ hết dùng). Email lạ cũng thấy đúng màn hình đó (không lộ email nào đã đăng ký). Điện thoại 390 px."""
+    p = Page(browser, viewport=(390, 844))
+    p.page.goto(BASE + "/index.html")
+    cfg = p.page.evaluate("window.APP_CONFIG.services.auth")
+    auth = cfg if cfg.startswith("http") else BASE + cfg
+    email = f"uiquen{uuid.uuid4().hex[:6]}@student.tdtu.edu.vn"
+    http = _http()
+    r = http.post(auth + "/api/users/register", json={"name": "Quên Mật Khẩu", "email": email, "password": "matkhaucu1",
+                                                      "accept_terms": True}, timeout=10)
+    assert r.status_code == 201, r.text
+    if not r.json().get("verification_required"):
+        p.close()
+        pytest.skip("hệ thống đang tắt OTP (OTP_ENABLED=false)")
+    code = read_otp(email)                                                  # xác nhận email trước (tài khoản dùng được bình thường)
+    assert http.post(auth + "/api/users/verify-otp", json={"email": email, "code": code}, timeout=10).status_code == 200
+
+    p.page.goto(BASE + "/index.html")
+    p.page.fill("#lEmail", email)
+    p.page.click("#lForgot")                                                # link "Quên mật khẩu?" ở form đăng nhập
+    expect(p.page.locator("#authTitle")).to_have_text("Quên mật khẩu")
+    expect(p.page.locator("#fLogin")).to_be_hidden()
+    expect(p.page.locator("#fgEmail")).to_have_value(email)                 # điền sẵn email đã gõ
+    p.page.click("#fForgot button[type=submit]")
+    expect(p.page.locator("#fReset")).to_be_visible()
+    expect(p.page.locator("#authTitle")).to_have_text("Đặt lại mật khẩu")
+    expect(p.page.locator("#rsEmail")).to_have_value(email)
+    expect(p.page.locator("#rsResend")).to_be_disabled()                    # vừa gửi: đếm ngược
+    assert p.page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 1
+    p.shot("10_quen_mat_khau")
+    reset_code = read_otp(email)
+
+    def submit(code, pw, pw2=None):
+        p.page.fill("#rsCode", code); p.page.fill("#rsPw", pw); p.page.fill("#rsPw2", pw2 if pw2 is not None else pw)
+        p.page.click("#fReset button[type=submit]")
+
+    submit("12ab", "matkhaumoi2")                                           # chỉ nhận chữ số: "12" chưa đủ 6 số
+    expect(p.page.locator("#msg")).to_contain_text("Nhập đủ 6 chữ số")
+    submit(reset_code, "ngan1")
+    expect(p.page.locator("#msg")).to_contain_text("từ 8 ký tự")
+    submit(reset_code, "matkhaumoi2", "matkhaukhac2")
+    expect(p.page.locator("#msg")).to_contain_text("không giống nhau")
+    submit(wrong(reset_code), "matkhaumoi2")
+    expect(p.page.locator("#msg")).to_contain_text("còn 4 lần thử")
+    submit(reset_code, "matkhaumoi2")
+    expect(p.page.locator("#fLogin")).to_be_visible()                       # thành công: về form đăng nhập
+    expect(p.page.locator("#msg")).to_contain_text("Đã đặt lại mật khẩu")
+    expect(p.page.locator("#lEmail")).to_have_value(email)
+    old = http.post(auth + "/api/users/login", json={"email": email, "password": "matkhaucu1"}, timeout=10)
+    assert old.status_code == 401, old.text                                 # mật khẩu cũ hết dùng
+    p.page.fill("#lPw", "matkhaumoi2")
+    p.page.click("#fLogin button[type=submit]")
+    p.page.wait_for_url(re.compile(r"student\.html"))
+
+    q = Page(browser)                                                       # email chưa đăng ký: cùng màn hình, không báo lỗi
+    q.page.goto(BASE + "/index.html")
+    q.page.fill("#lEmail", f"khongco{uuid.uuid4().hex[:6]}@student.tdtu.edu.vn")
+    q.page.click("#lForgot")
+    q.page.click("#fForgot button[type=submit]")
+    expect(q.page.locator("#fReset")).to_be_visible()
+    expect(q.page.locator("#msg")).not_to_contain_text("chưa đăng ký")
+    q.page.click("#rsBack")
+    expect(q.page.locator("#fLogin")).to_be_visible()
+    assert not [e for e in p.errors + q.errors if "HTTP 5" in e or "pageerror" in e]
+    p.close()
+    q.close()
+
+
 def test_session_expired_redirects(browser):
     p = Page(browser)
     p.page.goto(BASE + "/index.html")

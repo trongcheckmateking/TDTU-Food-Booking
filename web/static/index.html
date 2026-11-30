@@ -55,7 +55,8 @@
           <form id="fLogin" novalidate>
             <div class="field"><label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="username" required></div>
             <div class="field"><label for="lPw">Mật khẩu</label><input id="lPw" type="password" autocomplete="current-password" required></div>
-            <button class="primary" style="width:100%;margin-top:18px;min-height:44px" type="submit">Đăng nhập</button>
+            <div class="forgot-row"><button id="lForgot" class="forgot-link" type="button">Quên mật khẩu?</button></div>
+            <button class="primary" style="width:100%;margin-top:10px;min-height:44px" type="submit">Đăng nhập</button>
           </form>
           <form id="fReg" class="hidden" novalidate>
             <div class="field"><label for="rRole">Tôi là</label>
@@ -77,6 +78,24 @@
               <span>Tôi đồng ý với <a href="dieu-khoan.html" target="_blank" rel="noopener">Điều khoản sử dụng</a> và
                 <a href="quyen-rieng-tu.html" target="_blank" rel="noopener">Chính sách quyền riêng tư</a></span></label>
             <button class="primary" style="width:100%;margin-top:18px;min-height:44px" type="submit">Tạo tài khoản</button>
+          </form>
+          <form id="fForgot" class="hidden" novalidate>
+            <div class="field"><label for="fgEmail">Email đã đăng ký</label><input id="fgEmail" type="email" autocomplete="email" required></div>
+            <button class="primary" style="width:100%;margin-top:18px;min-height:44px" type="submit">Gửi mã đặt lại mật khẩu</button>
+            <div class="otp-actions"><button id="fgBack" class="sm ghost" type="button">Quay lại đăng nhập</button></div>
+          </form>
+          <form id="fReset" class="hidden" novalidate>
+            <div class="field"><label for="rsEmail">Email</label><input id="rsEmail" type="email" autocomplete="username" readonly></div>
+            <div class="field"><label for="rsCode">Mã đặt lại (6 chữ số trong email)</label>
+              <input id="rsCode" class="otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></div>
+            <div class="field"><label for="rsPw">Mật khẩu mới</label><input id="rsPw" type="password" minlength="8" autocomplete="new-password" required>
+              <div class="small muted">Từ 8 ký tự, có cả chữ và số</div></div>
+            <div class="field"><label for="rsPw2">Nhập lại mật khẩu mới</label><input id="rsPw2" type="password" autocomplete="new-password" required></div>
+            <button class="primary" style="width:100%;margin-top:18px;min-height:44px" type="submit">Đặt lại mật khẩu</button>
+            <div class="otp-actions">
+              <button id="rsResend" class="sm" type="button">Gửi lại mã</button>
+              <button id="rsBack" class="sm ghost" type="button">Quay lại đăng nhập</button>
+            </div>
           </form>
           <form id="fOtp" class="hidden" novalidate>
             <div class="field"><label for="oEmail">Email</label><input id="oEmail" type="email" autocomplete="email" readonly></div>

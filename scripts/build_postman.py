@@ -25,7 +25,8 @@ SAMPLE = {"name": "Tên mẫu", "email": "sv.moi@student.tdtu.edu.vn", "password
 
 def token_for(path: str, tags: list[str]) -> str | None:
     if path.startswith("/internal") or path in ("/api/users/register", "/api/users/login", "/api/users/token",
-                                                "/api/users/verify-otp", "/api/users/resend-otp", "/", "/health"):
+                                                "/api/users/verify-otp", "/api/users/resend-otp", "/api/users/forgot-password",
+                                                "/api/users/reset-password", "/", "/health"):
         return None
     if "admin" in tags or path.startswith("/api/admin") or path.startswith("/api/users/{"):
         return "token_admin"
@@ -195,6 +196,21 @@ pm.test("WWW-Authenticate", () => pm.expect(pm.response.headers.get("WWW-Authent
             body={"email": "{{admin_email}}", "password": "{{admin_password}}"}, tests="""
 pm.test("200", () => pm.response.to.have.status(200));
 pm.collectionVariables.set("token_admin", pm.response.json().access_token);"""),
+        req("12. Quên mật khẩu: yêu cầu mã (luôn 202)", "POST", "auth", "/api/users/forgot-password",
+            body={"email": "{{otp_email}}"}, prerequest='pm.collectionVariables.set("otp_wrong", "000000");', tests="""
+pm.test("202", () => pm.response.to.have.status(202));
+pm.test("không có otp_sent (không lộ email)", () => pm.expect(pm.response.json()).to.not.have.property("otp_sent"));"""),
+        req("13. Đọc mã đặt lại trong hộp thư MockMail", "GET", "mock_email", "/api/emails?to={{otp_email}}&limit=1",
+            headers={"X-API-Key": "{{email_api_key}}"}, tests=read_code),
+        req("14. Đặt lại mật khẩu bằng mã sai -> 400 OTP_INVALID", "POST", "auth", "/api/users/reset-password",
+            body={"email": "{{otp_email}}", "code": "{{otp_wrong}}", "new_password": "MatKhauMoi99"}, tests="""
+pm.test("400 OTP_INVALID", () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql("OTP_INVALID"); });"""),
+        req("15. Đặt lại mật khẩu bằng mã đúng -> 200", "POST", "auth", "/api/users/reset-password",
+            body={"email": "{{otp_email}}", "code": "{{otp_code}}", "new_password": "MatKhauMoi99"}, tests="""
+pm.test("200", () => pm.response.to.have.status(200));"""),
+        req("16. Đăng nhập bằng mật khẩu mới -> 200", "POST", "auth", "/api/users/login",
+            body={"email": "{{otp_email}}", "password": "MatKhauMoi99"}, tests="""
+pm.test("200", () => pm.response.to.have.status(200));"""),
         req("11. Admin xem nhật ký email (không có mã OTP)", "GET", "notification",
             "/api/admin/email-logs?user_id={{otp_user_id}}", token="token_admin", tests="""
 pm.test("200", () => pm.response.to.have.status(200));

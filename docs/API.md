@@ -123,6 +123,27 @@ curl -s -X POST http://127.0.0.1:8001/api/users/resend-otp -H 'Content-Type: app
 | Notification hoặc nhà cung cấp email lỗi lúc đăng ký | Vẫn 201, `otp_sent: false`; người dùng gửi lại mã sau |
 | `OTP_ENABLED=false` | `verify-otp`, `resend-otp` trả 404 `OTP_DISABLED`; đăng ký trả `verification_required: false` và đăng nhập luôn |
 
+### Quên mật khẩu (cũng bằng OTP)
+
+```bash
+# 1. Yêu cầu mã: luôn 202, nội dung giống hệt dù email có đăng ký hay không (không lộ email nào đã đăng ký)
+curl -s -X POST http://127.0.0.1:8001/api/users/forgot-password -H 'Content-Type: application/json' -d '{"email":"sv9@demo.tdtu.vn"}'
+#   {"detail": "Nếu email đã đăng ký, mã đặt lại mật khẩu đã được gửi. …", "resend_after": 60}
+
+# 2. Nhập mã + mật khẩu mới (từ 8 ký tự, có cả chữ và số) -> 200 {"detail": "Đã đặt lại mật khẩu. …"}
+curl -s -X POST http://127.0.0.1:8001/api/users/reset-password -H 'Content-Type: application/json' \
+  -d '{"email":"sv9@demo.tdtu.vn","code":"123456","new_password":"MatKhauMoi99"}'
+```
+
+| Tình huống | Kết quả |
+| --- | --- |
+| Email chưa đăng ký / tài khoản bị khóa / gửi lại quá sớm hoặc quá `OTP_RESEND_PER_HOUR` mã mỗi giờ | `forgot-password` vẫn 202 giống hệt nhưng **không gửi thư** (không lộ email) |
+| Sai mã | 400 `OTP_INVALID` + `remaining_attempts`; hết lượt → 429 `OTP_LOCKED` (phải yêu cầu mã mới) |
+| Mã quá hạn / đã dùng / email lạ / chưa yêu cầu mã | 400 `OTP_EXPIRED` |
+| Mật khẩu mới yếu (ngắn, thiếu chữ hoặc số) | 422 `VALIDATION_ERROR`, không tính lần thử |
+| Đặt lại thành công | Mật khẩu đổi, **mọi phiên đăng nhập cũ bị thu hồi** (`TOKEN_REVOKED`), khóa đăng nhập sai nhiều lần được mở, email được coi là đã xác nhận |
+| `OTP_ENABLED=false` | Cả hai API trả 404 `OTP_DISABLED` |
+
 Auth chỉ lưu HMAC-SHA256 của mã, không ghi mã vào log. Notification ghi `email_logs` (không có mã) và gọi nhà cung cấp
 với `Idempotency-Key = otp-<otp_id>`; nhà cung cấp báo kết quả giao thư qua webhook
 `POST :8004/internal/webhooks/email-status` có header `X-Webhook-Signature: sha256=<HMAC-SHA256(EMAIL_WEBHOOK_SECRET, thân request thô)>`.
@@ -190,6 +211,8 @@ gateway trả 404 cho `/svc/*/internal/...`, `/docs`, `/redoc`, `/openapi.json` 
 | POST | `/api/users/token` | Công khai | Đăng nhập dạng form OAuth2 (username = email): dùng cho nút Authorize của Swagger (Unit 18) |
 | POST | `/api/users/verify-otp` | Công khai | Nhập mã OTP xác nhận email: đúng thì xác nhận và đăng nhập luôn (trả token như login) |
 | POST | `/api/users/resend-otp` | Công khai | Gửi lại mã OTP (mã cũ hết hiệu lực) |
+| POST | `/api/users/forgot-password` | Công khai | Quên mật khẩu: gửi mã OTP 6 số tới email để đặt lại mật khẩu |
+| POST | `/api/users/reset-password` | Công khai | Đặt lại mật khẩu bằng mã OTP trong email (đúng mã thì đổi mật khẩu, mọi phiên đăng nhập cũ bị thu hồi) |
 | GET | `/api/users/me` | Đã đăng nhập | Hồ sơ người đang đăng nhập (các service khác gọi API này để xác thực) |
 | PATCH | `/api/users/me` | Đã đăng nhập | Cập nhật họ tên, số điện thoại |
 | POST | `/api/users/logout` | Đã đăng nhập | Đăng xuất: thu hồi mọi token hiện có của tài khoản |

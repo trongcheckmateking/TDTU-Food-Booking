@@ -174,6 +174,15 @@ Luồng (đánh số như ảnh ARCH_1):
 8. Đăng nhập khi chưa xác nhận: 403 `EMAIL_NOT_VERIFIED` (chỉ báo khi **đúng** mật khẩu); giao diện mở ngay ô nhập mã.
    Admin và tài khoản có từ trước khi thêm tính năng được coi là đã xác nhận.
 
+### Quên mật khẩu
+
+Dùng lại đúng cơ chế OTP: `POST /api/users/forgot-password` tạo mã trong bảng `password_reset_codes` (bảng riêng vì
+`otp_codes` có CHECK `purpose` chỉ cho `verify_email` mà SQLite không sửa được CHECK; HMAC dùng tiền tố `reset:` nên 2 loại
+mã không dùng lẫn cho nhau), gửi qua Notification với `purpose = reset_password` (tiêu đề và nội dung riêng, khóa chống trùng
+`reset-<id>`). `POST /api/users/reset-password` cũng cộng lần thử trước khi so mã trong `BEGIN IMMEDIATE`; đúng mã thì đổi
+mật khẩu, tăng `token_version` (thu hồi mọi phiên), xóa bộ đếm đăng nhập sai. Để không lộ email nào đã đăng ký,
+`forgot-password` luôn trả 202 cùng nội dung, kể cả khi bị giới hạn tần suất (chỉ không gửi thư).
+
 ### Chữ ký webhook
 
 MockMail không giữ `INTERNAL_KEY` (bên thứ ba không được biết khóa nội bộ), nên webhook được xác thực bằng chữ ký:

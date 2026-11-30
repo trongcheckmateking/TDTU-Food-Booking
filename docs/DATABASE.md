@@ -5,7 +5,7 @@ khi service khởi động (chạy lại an toàn). Phần SQL bên dưới đư
 
 | CSDL | Service (ngôn ngữ) | Thư viện truy cập | Bảng | Nguồn schema |
 | --- | --- | --- | --- | --- |
-| `DATA_DIR/auth.db` (SQLite) | Auth (Python) | `sqlite3` | `users`, `login_attempts`, `otp_codes` | `services/auth/models.py` |
+| `DATA_DIR/auth.db` (SQLite) | Auth (Python) | `sqlite3` | `users`, `login_attempts`, `otp_codes`, `password_reset_codes` | `services/auth/models.py` |
 | `DATA_DIR/restaurant.db` (SQLite) | Restaurant (Node.js) | `node:sqlite` | `restaurants`, `menu_items`, `menu_updates` | `services/restaurant/src/db.js` |
 | `DATA_DIR/order.mv.db` (H2 dạng tệp) | Order (Java) | Spring `JdbcTemplate` + HikariCP | `carts`, `cart_items`, `orders`, `order_items`, `notification_outbox`, `pickup_counters` | `services/order/src/main/resources/schema.sql` |
 | PostgreSQL `tdtu_notification` | Notification (Go) | GORM + pgx | `notifications`, `email_logs` | `services/notification/store.go` |
@@ -13,7 +13,7 @@ khi service khởi động (chạy lại an toàn). Phần SQL bên dưới đư
 
 ## Khóa ngoại thật và tham chiếu logic
 
-- **Khóa ngoại thật (cùng DB):** `otp_codes.user_id → users.id` (`ON DELETE CASCADE`), `menu_items.restaurant_id → restaurants.id`, `cart_items.cart_id → carts.id`,
+- **Khóa ngoại thật (cùng DB):** `otp_codes.user_id → users.id`, `password_reset_codes.user_id → users.id` (cùng `ON DELETE CASCADE`), `menu_items.restaurant_id → restaurants.id`, `cart_items.cart_id → carts.id`,
   `order_items.order_id → orders.id`, `notification_outbox.order_id → orders.id`.
 - **Tham chiếu logic xuyên service (không có FK, không thể ràng buộc ở DB):** mọi `user_id`, `owner_id`,
   `restaurant_owner_id` (→ Auth), `restaurant_id`, `item_id` trong Order/Review (→ Restaurant), `order_id` trong
@@ -48,6 +48,7 @@ khi service khởi động (chạy lại an toàn). Phần SQL bên dưới đư
 | `notification_outbox.event_key UNIQUE` | Mỗi sự kiện của đơn chỉ ghi 1 lần |
 | `notifications UNIQUE(event_key, user_id)` | Gửi lại sự kiện không nhân đôi thông báo |
 | `otp_codes.code_hash` = HMAC-SHA256(JWT_SECRET, "otp:<id>:<mã>") | Không lưu mã OTP; lộ DB cũng không biết mã |
+| `password_reset_codes.code_hash` = HMAC-SHA256(JWT_SECRET, "reset:<id>:<mã>") | Mã đặt lại mật khẩu cũng không lưu; tiền tố `reset:` làm mã xác nhận email không dùng được để đặt lại mật khẩu và ngược lại |
 | `email_logs.idempotency_key UNIQUE` (`otp-<otp_id>`) | Auth gửi lại cùng mã không gửi thư lần 2 |
 | `email_logs.provider_message_id UNIQUE` | Webhook của nhà cung cấp cập nhật đúng một bản ghi |
 | `reviews.order_id UNIQUE`, `CHECK rating 1–5`, `CHECK length(comment) ≤ 1000` | 1 đơn 1 đánh giá, kể cả gửi đồng thời |
@@ -133,6 +134,18 @@ CREATE TABLE IF NOT EXISTS otp_codes (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_otp_user ON otp_codes(user_id, purpose, created_at);
+-- Mã OTP đặt lại mật khẩu (quên mật khẩu): bảng riêng vì otp_codes có CHECK purpose chỉ cho 'verify_email' (SQLite không
+-- sửa được CHECK trên bảng đã có). Cùng quy tắc: chỉ lưu HMAC-SHA256(JWT_SECRET, "reset:<id>:<mã>"), không lưu mã.
+CREATE TABLE IF NOT EXISTS password_reset_codes (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash  TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    attempts   INTEGER NOT NULL DEFAULT 0,              -- số lần nhập sai (đủ OTP_MAX_ATTEMPTS thì khóa mã)
+    used_at    TEXT,                                    -- đã đặt lại thành công, hoặc bị thay bằng mã mới
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reset_user ON password_reset_codes(user_id, created_at);
 -- Đăng nhập sai liên tiếp theo cặp (email, IP): quá ngưỡng thì khóa tạm, chống dò mật khẩu
 CREATE TABLE IF NOT EXISTS login_attempts (
     key          TEXT PRIMARY KEY,                 -- email|ip

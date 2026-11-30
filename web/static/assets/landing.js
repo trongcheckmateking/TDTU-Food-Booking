@@ -17,7 +17,7 @@
   let otpTimer = null;
   const stopTimer = () => { if (otpTimer) { clearInterval(otpTimer); otpTimer = null; } };
   const tab = reg => {
-    stopTimer(); $("#fOtp").classList.add("hidden");
+    stopTimer(); ["#fOtp", "#fForgot", "#fReset"].forEach(f => $(f).classList.add("hidden"));
     $("#tLogin").classList.toggle("on", !reg); $("#tReg").classList.toggle("on", reg);
     $("#fLogin").classList.toggle("hidden", reg); $("#fReg").classList.toggle("hidden", !reg); show("");
     const [t, sub] = TITLES[reg ? $("#rRole").value : "login"] || TITLES.login;
@@ -58,9 +58,9 @@
 
   // ---------------- Xác nhận email bằng mã OTP 6 số (đăng ký xong, hoặc đăng nhập khi chưa xác nhận)
   /** Đếm ngược nút "Gửi lại mã": hết giờ mới bấm được (server vẫn kiểm tra lại và trả retry_after nếu quá sớm). */
-  const countdown = seconds => {
+  const countdown = (seconds, sel = "#oResend") => {
     stopTimer();
-    const btn = $("#oResend");
+    const btn = $(sel);
     let left = Math.max(0, Math.round(Number(seconds) || 0));
     const paint = () => { btn.disabled = left > 0; btn.textContent = left > 0 ? `Gửi lại mã (${left}s)` : "Gửi lại mã"; };
     paint();
@@ -105,6 +105,71 @@
     }
   };
   $("#oBack").onclick = () => { const email = $("#oEmail").value; tab(false); $("#lEmail").value = email; $("#lPw").focus(); };
+
+  // ---------------- Quên mật khẩu: nhập email -> nhận mã OTP -> nhập mã + mật khẩu mới
+  /** Hiện một trong 2 form quên mật khẩu ("#fForgot" | "#fReset"), ẩn mọi form khác. */
+  function showReset(formId, title, sub) {
+    stopTimer();
+    ["#fLogin", "#fReg", "#fOtp", "#fForgot", "#fReset"].forEach(f => $(f).classList.toggle("hidden", f !== formId));
+    $("#tLogin").classList.remove("on"); $("#tReg").classList.remove("on");
+    $("#authTitle").textContent = title; $("#authTitle").nextElementSibling.textContent = sub;
+  }
+  const backToLogin = (email, message) => {
+    tab(false);
+    if (email) $("#lEmail").value = email;
+    $("#lPw").value = "";
+    if (message) show(message);
+    $("#lPw").focus();
+  };
+  function openForgot() {
+    showReset("#fForgot", "Quên mật khẩu", "Nhập email đã đăng ký, TDTU Food gửi mã 6 số để bạn đặt lại mật khẩu");
+    $("#fgEmail").value = $("#lEmail").value.trim(); show("");
+    $("#fgEmail").focus();
+  }
+  function openReset(email, message, resendAfter) {
+    showReset("#fReset", "Đặt lại mật khẩu", "Nhập mã 6 số trong email và mật khẩu mới");
+    $("#rsEmail").value = email; $("#rsCode").value = ""; $("#rsPw").value = ""; $("#rsPw2").value = "";
+    show(message);
+    countdown(resendAfter, "#rsResend");
+    $("#rsCode").focus();
+  }
+  /** Gửi (hoặc gửi lại) mã đặt lại mật khẩu. Server luôn trả 202 dù email có đăng ký hay không (không lộ email). */
+  const requestResetCode = (btn, email) => act(btn, () => api("auth", "/api/users/forgot-password", { method: "POST", auth: false, body: { email } }));
+  $("#lForgot").onclick = openForgot;
+  $("#fgBack").onclick = () => backToLogin($("#fgEmail").value.trim());
+  $("#rsBack").onclick = () => backToLogin($("#rsEmail").value);
+  $("#fForgot").onsubmit = async e => {
+    e.preventDefault();
+    const email = $("#fgEmail").value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) { $("#fgEmail").focus(); return show("Nhập email đã đăng ký", true); }
+    try {
+      const r = await requestResetCode(e.submitter, email);
+      openReset(email, r.detail, r.resend_after);
+    } catch (err) { show(err.message, true); }
+  };
+  $("#rsCode").oninput = e => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); if (v !== e.target.value) e.target.value = v; };
+  $("#rsResend").onclick = async e => {
+    const email = $("#rsEmail").value.trim();
+    try {
+      const r = await requestResetCode(e.currentTarget, email);
+      show(r.detail); countdown(r.resend_after, "#rsResend");
+      $("#rsCode").value = ""; $("#rsCode").focus();
+    } catch (err) { show(err.message, true); }
+  };
+  $("#fReset").onsubmit = async e => {
+    e.preventDefault();
+    const email = $("#rsEmail").value.trim(), code = $("#rsCode").value.trim(), pw = $("#rsPw").value;
+    if (!/^\d{6}$/.test(code)) { $("#rsCode").focus(); return show("Nhập đủ 6 chữ số của mã trong email", true); }
+    if (pw.length < 8 || !/[A-Za-z\u00C0-\u1EF9]/.test(pw) || !/\d/.test(pw)) { $("#rsPw").focus(); return show("Mật khẩu mới từ 8 ký tự, có cả chữ và số", true); }
+    if (pw !== $("#rsPw2").value) { $("#rsPw2").focus(); return show("Hai lần nhập mật khẩu mới không giống nhau", true); }
+    try {
+      await act(e.submitter, () => api("auth", "/api/users/reset-password", { method: "POST", auth: false, body: { email, code, new_password: pw } }));
+      backToLogin(email, "Đã đặt lại mật khẩu. Đăng nhập bằng mật khẩu mới.");
+    } catch (err) {
+      show(err.message, true);                      // vd "Mã không đúng, còn 3 lần thử" / "Mã đã hết hạn..."
+      if (err.code === "OTP_INVALID") $("#rsCode").select();
+    }
+  };
 
   $("#fLogin").onsubmit = e => {
     e.preventDefault();

@@ -94,6 +94,9 @@ Trên trang đăng nhập có nút điền nhanh tài khoản demo. Tài khoản
    `X-Webhook-Signature` trên thân thô). Đăng ký thêm `bounce1@demo.tdtu.vn` → dòng nhật ký chuyển `failed`
    (`WEBHOOK: mailbox_not_found`).
 6. Đăng nhập tài khoản chưa nhập mã → 403 `EMAIL_NOT_VERIFIED`, giao diện mở ngay ô nhập mã (chỉ báo khi đúng mật khẩu).
+7. **Quên mật khẩu:** ở form đăng nhập bấm *Quên mật khẩu?* → nhập email → lấy mã trong MockMail như bước 2 → nhập mã + mật
+   khẩu mới → đăng nhập bằng mật khẩu mới. Nhấn mạnh: email chưa đăng ký vẫn thấy đúng màn hình đó (không lộ email), đặt lại
+   xong phiên đăng nhập cũ bị thu hồi, bảng `password_reset_codes` cũng chỉ lưu HMAC.
 
 ## 6. Swagger theo chuẩn OAuth2 (Unit 18, 1 phút)
 

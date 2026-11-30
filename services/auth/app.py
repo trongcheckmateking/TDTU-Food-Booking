@@ -39,9 +39,10 @@ from common.security import bearer, require_internal
 from common.validators import Page, PageSize
 
 from .banks import BANKS, bank_name
-from .models import (SCHEMA, BankOut, EraseOut, LoginIn, OtpResendIn, OtpResendOut, OtpVerifyIn, PasswordChange,
-                     PayoutIn, PayoutOut, ProfileUpdate, RegisterIn, RegisterOut, RoleUpdate, StatusUpdate, TokenOut,
-                     UserOut, UserPage)
+from .models import (SCHEMA, BankOut, EraseOut, ForgotPasswordIn, ForgotPasswordOut, LoginIn, OtpResendIn,
+                     OtpResendOut, OtpVerifyIn, PasswordChange, PayoutIn, PayoutOut, ProfileUpdate, RegisterIn,
+                     RegisterOut, ResetPasswordIn, ResetPasswordOut, RoleUpdate, StatusUpdate, TokenOut, UserOut,
+                     UserPage)
 
 log = logging.getLogger("tdtu.auth")
 db = Database("auth.db", SCHEMA)
@@ -270,14 +271,18 @@ def _otp_error(status: int, code: str, message: str, **extra) -> ApiError:
     return ApiError(status, code, message, extra=extra or None, headers=headers)
 
 
-def _resend_block(conn: sqlite3.Connection, user_id: str, s: OtpSettings, now: datetime) -> ApiError | None:
-    """Giới hạn gửi mã (dùng chung cho resend-otp và đăng ký lại tài khoản chưa xác nhận). GỌI TRONG transaction.
-    Trả lỗi 429 nếu gửi quá sớm / quá nhiều trong 1 giờ, None nếu được gửi mã mới."""
-    last = conn.execute("SELECT MAX(created_at) FROM otp_codes WHERE user_id=? AND purpose='verify_email'",
-                        (user_id,)).fetchone()[0]
+_VERIFY_CODES = "otp_codes WHERE user_id=? AND purpose='verify_email'"
+_RESET_CODES = "password_reset_codes WHERE user_id=?"
+
+
+def _resend_block(conn: sqlite3.Connection, user_id: str, s: OtpSettings, now: datetime,
+                  reset: bool = False) -> ApiError | None:
+    """Giới hạn gửi mã (dùng chung cho resend-otp, đăng ký lại tài khoản chưa xác nhận và quên mật khẩu với reset=True).
+    GỌI TRONG transaction. Trả lỗi 429 nếu gửi quá sớm / quá nhiều trong 1 giờ, None nếu được gửi mã mới."""
+    src = _RESET_CODES if reset else _VERIFY_CODES              # hằng số cố định, không ghép dữ liệu người dùng
+    last = conn.execute(f"SELECT MAX(created_at) FROM {src}", (user_id,)).fetchone()[0]
     hour_ago = _iso(now - timedelta(hours=1))
-    recent = conn.execute("SELECT COUNT(*), MIN(created_at) FROM otp_codes WHERE user_id=? AND "
-                          "purpose='verify_email' AND created_at > ?", (user_id, hour_ago)).fetchone()
+    recent = conn.execute(f"SELECT COUNT(*), MIN(created_at) FROM {src} AND created_at > ?", (user_id, hour_ago)).fetchone()
     waited = (now - _parse_iso(last)).total_seconds() if last else None
     if waited is not None and waited < s.resend_seconds:
         wait = max(1, math.ceil(s.resend_seconds - waited))
@@ -288,6 +293,35 @@ def _resend_block(conn: sqlite3.Connection, user_id: str, s: OtpSettings, now: d
                           f"Đã gửi {s.per_hour} mã trong 1 giờ, vui lòng thử lại sau {max(1, round(wait / 60))} phút",
                           retry_after=wait)
     return None
+
+
+def reset_hash(code_id: str, code: str) -> str:
+    """HMAC của mã đặt lại mật khẩu; tiền tố "reset:" tách biệt với mã xác nhận email ("otp:")."""
+    return hmac.new(config.jwt_secret().encode(), f"reset:{code_id}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def new_reset_code(conn: sqlite3.Connection, user_id: str) -> tuple[str, str]:
+    """Tạo mã đặt lại mật khẩu và vô hiệu mã cũ của user. GỌI BÊN TRONG transaction. Trả (id, mã) - mã chỉ để gửi email."""
+    code_id, now = new_id(), datetime.now(timezone.utc)
+    code = f"{secrets.randbelow(10 ** 6):06d}"
+    conn.execute("UPDATE password_reset_codes SET used_at=? WHERE user_id=? AND used_at IS NULL", (_iso(now), user_id))
+    conn.execute("INSERT INTO password_reset_codes (id,user_id,code_hash,expires_at,attempts,used_at,created_at) "
+                 "VALUES (?,?,?,?,0,NULL,?)",
+                 (code_id, user_id, reset_hash(code_id, code), _iso(now + timedelta(seconds=otp_settings().ttl)), _iso(now)))
+    return code_id, code
+
+
+def send_reset_code(user: dict, code_id: str, code: str) -> bool:
+    """Nhờ Notification gửi email mã đặt lại mật khẩu (sau commit). Lỗi -> False, không ném lỗi; log không có mã."""
+    body = {"to": user["email"], "template": "otp", "purpose": "reset_password", "code": code, "user_id": user["id"],
+            "expires_in_seconds": otp_settings().ttl, "idempotency_key": f"reset-{code_id}"}
+    try:
+        call("POST", f"{config.service_url('NOTIFICATION')}/internal/notifications/email", "Notification Service",
+             internal=True, json=body)
+        return True
+    except ApiError as e:
+        log.warning("Chưa gửi được mã đặt lại mật khẩu cho user %s (mã %s): %s", user["id"], code_id, e.code)
+        return False
 
 
 def _reclaimable(u: dict | None) -> bool:
@@ -469,6 +503,82 @@ def resend_otp(data: OtpResendIn, conn: sqlite3.Connection = Depends(conn_dep)):
     sent = send_otp(user, otp_id, code)
     return {"detail": "Đã gửi mã xác nhận mới" if sent else "Chưa gửi được email, vui lòng thử lại sau ít phút",
             "otp_sent": sent, "resend_after": s.resend_seconds}
+
+
+@app.post("/api/users/forgot-password", response_model=ForgotPasswordOut, status_code=202, tags=["auth"],
+          summary="Quên mật khẩu: gửi mã OTP 6 số tới email để đặt lại mật khẩu",
+          description="Luôn trả 202 cùng nội dung dù email có đăng ký hay không (không lộ email nào đã đăng ký). Chỉ gửi "
+                      "mã khi email thuộc tài khoản đang hoạt động và chưa gửi quá nhanh / quá nhiều (cùng giới hạn "
+                      "OTP_RESEND_SECONDS, OTP_RESEND_PER_HOUR với gửi lại mã xác nhận email). Mã cũ hết hiệu lực. "
+                      "Cần OTP_ENABLED=true (404 OTP_DISABLED nếu tắt).",
+          responses={404: {"description": "OTP_DISABLED"}})
+def forgot_password(data: ForgotPasswordIn, conn: sqlite3.Connection = Depends(conn_dep)):
+    s = _require_otp()
+    now = datetime.now(timezone.utc)
+    user = code_id = code = None
+    with transaction(conn):
+        u = row(conn.execute("SELECT * FROM users WHERE email=?", (data.email,)).fetchone())
+        if u and u["status"] == "active" and not u.get("erased_at") and not _resend_block(conn, u["id"], s, now, reset=True):
+            user = u
+            code_id, code = new_reset_code(conn, u["id"])
+    if user:
+        send_reset_code(user, code_id, code)                    # gọi mạng SAU khi commit; kết quả không đổi phản hồi
+        log.info("Đã tạo mã đặt lại mật khẩu cho user %s", user["id"])
+    return {"detail": "Nếu email đã đăng ký, mã đặt lại mật khẩu đã được gửi. Mã có hiệu lực vài phút, kiểm tra cả thư mục Spam.",
+            "resend_after": s.resend_seconds}
+
+
+@app.post("/api/users/reset-password", response_model=ResetPasswordOut, tags=["auth"],
+          summary="Đặt lại mật khẩu bằng mã OTP trong email (đúng mã thì đổi mật khẩu, mọi phiên đăng nhập cũ bị thu hồi)",
+          description="Quy tắc giống xác nhận email: mỗi lần nhập sai cộng lần thử TRƯỚC khi so mã (đủ OTP_MAX_ATTEMPTS "
+                      "thì khóa mã, phải yêu cầu mã mới). Email chưa đăng ký / tài khoản bị khóa / chưa có mã đều trả "
+                      "400 OTP_EXPIRED (không lộ email). Đặt lại thành công cũng xác nhận email và mở khóa đăng nhập sai.",
+          responses={400: {"description": "OTP_INVALID (+remaining_attempts) / OTP_EXPIRED"},
+                     404: {"description": "OTP_DISABLED"}, 422: {"description": "Mật khẩu mới yếu / sai định dạng"},
+                     429: {"description": "OTP_LOCKED: sai quá số lần"}})
+def reset_password(data: ResetPasswordIn, conn: sqlite3.Connection = Depends(conn_dep)):
+    s = _require_otp()
+    now = datetime.now(timezone.utc)
+    error: ApiError | None = None
+    user_id = None
+    # Giống verify_otp: ghi kết quả vào biến, chỉ raise SAU khi ra khỏi transaction (raise bên trong sẽ ROLLBACK lần đếm sai).
+    with transaction(conn):
+        u = row(conn.execute("SELECT * FROM users WHERE email=?", (data.email,)).fetchone())
+        rc = None
+        if u and u["status"] == "active" and not u.get("erased_at"):
+            rc = row(conn.execute("SELECT * FROM password_reset_codes WHERE user_id=? AND used_at IS NULL "
+                                  "ORDER BY created_at DESC LIMIT 1", (u["id"],)).fetchone())
+        if not rc:
+            error = ApiError(400, "OTP_EXPIRED", "Mã đặt lại mật khẩu không còn hiệu lực, vui lòng yêu cầu mã mới")
+        elif rc["attempts"] >= s.max_attempts:
+            error = ApiError(429, "OTP_LOCKED", "Nhập sai quá nhiều lần, vui lòng yêu cầu mã mới")
+        elif rc["expires_at"] <= _iso(now):
+            error = ApiError(400, "OTP_EXPIRED", "Mã đặt lại mật khẩu đã hết hạn, vui lòng yêu cầu mã mới")
+        else:
+            n = conn.execute("UPDATE password_reset_codes SET attempts=attempts+1 WHERE id=? AND used_at IS NULL "
+                             "AND attempts<?", (rc["id"], s.max_attempts)).rowcount
+            if n == 0:
+                error = ApiError(429, "OTP_LOCKED", "Nhập sai quá nhiều lần, vui lòng yêu cầu mã mới")
+            elif hmac.compare_digest(reset_hash(rc["id"], data.code), rc["code_hash"]):
+                ts = _iso(now)
+                conn.execute("UPDATE password_reset_codes SET used_at=? WHERE id=?", (ts, rc["id"]))
+                # đổi mật khẩu + thu hồi mọi phiên cũ (token_version) + người nhận được mã chứng minh sở hữu email
+                conn.execute("UPDATE users SET password_hash=?, token_version=token_version+1, updated_at=?, "
+                             "email_verified_at=COALESCE(email_verified_at, ?) WHERE id=?",
+                             (hash_password(data.new_password), ts, ts, u["id"]))
+                conn.execute("UPDATE otp_codes SET used_at=? WHERE user_id=? AND used_at IS NULL", (ts, u["id"]))
+                conn.execute("DELETE FROM login_attempts WHERE substr(key, 1, ?) = ?",      # mở khóa đăng nhập sai nhiều lần
+                             (len(data.email) + 1, data.email + "|"))
+                user_id = u["id"]
+            else:
+                remaining = s.max_attempts - (rc["attempts"] + 1)
+                error = (ApiError(429, "OTP_LOCKED", "Nhập sai quá nhiều lần, vui lòng yêu cầu mã mới") if remaining <= 0
+                         else ApiError(400, "OTP_INVALID", f"Mã không đúng, còn {remaining} lần thử",
+                                       extra={"remaining_attempts": remaining}))
+    if error:
+        raise error
+    log.info("User %s đã đặt lại mật khẩu bằng mã OTP", user_id)
+    return {"detail": "Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới."}
 
 
 @app.get("/api/users/me", response_model=UserOut, tags=["auth"],
@@ -771,6 +881,7 @@ def erase_everywhere(conn: sqlite3.Connection, target: dict) -> dict:
         conn.execute("DELETE FROM login_attempts WHERE substr(key, 1, ?) = ?",
                      (len(target["email"]) + 1, target["email"] + "|"))
         conn.execute("DELETE FROM otp_codes WHERE user_id=?", (target["id"],))
+        conn.execute("DELETE FROM password_reset_codes WHERE user_id=?", (target["id"],))
     remove_avatar_file(target.get("avatar_url"))
     _journal_erasure(target["id"], ts)
     return {"user": public(load_user(conn, target["id"])), "services": results}

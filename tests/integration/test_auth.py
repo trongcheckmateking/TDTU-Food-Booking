@@ -649,3 +649,156 @@ def test_erase_deletes_otp_codes(system, otp_auth):
     assert conn.execute("SELECT COUNT(*) FROM otp_codes WHERE user_id=?", (u["id"],)).fetchone()[0] == 0
     conn.close()
     assert r.json()["services"]["notification"]["emails_deleted"] >= 1
+
+
+# ---------------------------------------------------------------- quên mật khẩu bằng OTP
+def forgot(otp_auth, email):
+    return otp_auth.client.post("/api/users/forgot-password", json={"email": email})
+
+
+def reset(otp_auth, email, code, new_password="MatKhauMoi99"):
+    return otp_auth.client.post("/api/users/reset-password",
+                                json={"email": email, "code": code, "new_password": new_password})
+
+
+def age_resets(otp_auth, email, seconds: int):
+    conn = otp_auth.db()
+    conn.execute("UPDATE password_reset_codes SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ', created_at, ?) "
+                 "WHERE user_id = (SELECT id FROM users WHERE email=?)", (f"-{seconds} seconds", email))
+    conn.close()
+
+
+def reset_rows(otp_auth, email):
+    conn = otp_auth.db()
+    rows = [dict(r) for r in conn.execute("SELECT c.* FROM password_reset_codes c JOIN users u ON u.id=c.user_id "
+                                          "WHERE u.email=? ORDER BY c.created_at", (email,))]
+    conn.close()
+    return rows
+
+
+def verified_user(system, otp_auth, local):
+    """Tài khoản đã xác nhận email, đăng nhập được với mật khẩu cũ (PW)."""
+    email, u = otp_register(system, otp_auth, local)
+    assert verify(otp_auth, email, system.read_otp(email)).status_code == 200
+    return email, u
+
+
+def test_forgot_password_reset_flow_revokes_old_sessions(system, otp_auth):
+    email, _ = verified_user(system, otp_auth, "sv.quenmk@student.tdtu.edu.vn")
+    old_token = otp_login(otp_auth, email).json()["access_token"]
+    before = len(system.emails(email))
+    r = forgot(otp_auth, email)
+    assert r.status_code == 202 and r.json()["resend_after"] == 60 and "otp_sent" not in r.json(), r.text
+    mails = system.emails(email)
+    assert len(mails) == before + 1 and mails[0]["subject"] == "TDTU Food - Mã đặt lại mật khẩu", mails[0]
+    assert "đặt lại mật khẩu" in mails[0]["content"] and "5 phút" in mails[0]["content"]
+    code = system.read_otp(email)
+    assert verify(otp_auth, email, code).status_code == 409            # đã xác nhận email rồi: mã này không phải mã xác nhận
+    r = reset(otp_auth, email.upper(), code)                           # email không phân biệt hoa thường
+    assert r.status_code == 200 and "Đã đặt lại" in r.json()["detail"], r.text
+    assert otp_login(otp_auth, email, PW).status_code == 401           # mật khẩu cũ hết dùng
+    assert otp_login(otp_auth, email, "MatKhauMoi99").status_code == 200
+    me = otp_auth.client.get("/api/users/me", headers={"Authorization": "Bearer " + old_token})
+    assert me.status_code == 401 and me.json()["code"] == "TOKEN_REVOKED", me.text         # phiên cũ bị thu hồi
+    rows = reset_rows(otp_auth, email)
+    assert len(rows) == 1 and rows[0]["used_at"] and rows[0]["code_hash"] != code and len(rows[0]["code_hash"]) == 64
+    assert reset(otp_auth, email, code).json()["code"] == "OTP_EXPIRED"      # dùng một lần
+
+
+def test_forgot_password_unknown_locked_and_throttled_look_identical(system, otp_auth):
+    email, _ = verified_user(system, otp_auth, "sv.quenmk2@student.tdtu.edu.vn")
+    real = forgot(otp_auth, email)
+    ghost_email = system.email("khong.ton.tai@student.tdtu.edu.vn")
+    ghost = forgot(otp_auth, ghost_email)
+    assert (ghost.status_code, ghost.json()) == (real.status_code, real.json())           # không lộ email nào đã đăng ký
+    assert system.emails(ghost_email) == []
+    sent = len(system.emails(email))
+    again = forgot(otp_auth, email)                                    # quá sớm: vẫn 202 giống hệt, nhưng KHÔNG gửi thêm
+    assert (again.status_code, again.json()) == (real.status_code, real.json())
+    assert len(system.emails(email)) == sent and len(reset_rows(otp_auth, email)) == 1
+    age_resets(otp_auth, email, 61)
+    assert forgot(otp_auth, email).status_code == 202
+    rows = reset_rows(otp_auth, email)
+    assert len(rows) == 2 and rows[0]["used_at"] and rows[1]["used_at"] is None             # mã cũ bị thay
+    # tài khoản bị khóa: 202 giống hệt nhưng không có mã, và không đặt lại được
+    conn = otp_auth.db()
+    conn.execute("UPDATE users SET status='locked' WHERE email=?", (email,))
+    conn.close()
+    age_resets(otp_auth, email, 61)
+    sent = len(system.emails(email))
+    assert forgot(otp_auth, email).json() == real.json() and len(system.emails(email)) == sent
+    assert reset(otp_auth, email, system.read_otp(email)).json()["code"] == "OTP_EXPIRED"
+    assert reset(otp_auth, ghost_email, "123456").json()["code"] == "OTP_EXPIRED"          # email lạ: cùng lỗi, không lộ
+
+
+def test_reset_password_wrong_attempts_then_locked_and_expired(system, otp_auth):
+    email, _ = verified_user(system, otp_auth, "sv.quenmk3@student.tdtu.edu.vn")
+    assert forgot(otp_auth, email).status_code == 202
+    code = system.read_otp(email)
+    for left in (4, 3, 2, 1):
+        r = reset(otp_auth, email, wrong(code))
+        assert (r.status_code, r.json()["code"], r.json()["remaining_attempts"]) == (400, "OTP_INVALID", left), r.text
+    assert reset(otp_auth, email, wrong(code)).json()["code"] == "OTP_LOCKED"
+    r = reset(otp_auth, email, code)                                   # đúng mã nhưng mã đã bị khóa
+    assert r.status_code == 429 and r.json()["code"] == "OTP_LOCKED"
+    assert otp_login(otp_auth, email, PW).status_code == 200            # mật khẩu cũ vẫn nguyên
+    age_resets(otp_auth, email, 61)                                     # yêu cầu mã mới thì nhập lại được
+    assert forgot(otp_auth, email).status_code == 202
+    new = system.read_otp(email)
+    conn = otp_auth.db()                                                # hết hạn: không tính lần thử
+    conn.execute("UPDATE password_reset_codes SET expires_at = strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 seconds') "
+                 "WHERE used_at IS NULL")
+    conn.close()
+    r = reset(otp_auth, email, new)
+    assert r.status_code == 400 and r.json()["code"] == "OTP_EXPIRED", r.text
+    assert reset_rows(otp_auth, email)[-1]["attempts"] == 0
+
+
+def test_reset_password_validation_unlocks_login_and_verifies_email(system, otp_auth):
+    email, _ = otp_register(system, otp_auth, "sv.quenmk4@student.tdtu.edu.vn")          # CHƯA xác nhận email
+    assert forgot(otp_auth, email).status_code == 202
+    code = system.read_otp(email)
+    for bad in ("ngan1", "toanchucai", "12345678", "        ", "a1" + "x" * 80):
+        assert reset(otp_auth, email, code, bad).status_code == 422, bad
+    for body in ({"email": email, "code": "12345", "new_password": "MatKhauMoi99"},
+                 {"email": email, "code": code, "new_password": "MatKhauMoi99", "x": 1},
+                 {"email": "khong-phai-email", "code": code, "new_password": "MatKhauMoi99"}):
+        assert otp_auth.client.post("/api/users/reset-password", json=body).status_code == 422, body
+    assert reset_rows(otp_auth, email)[-1]["attempts"] == 0            # dữ liệu sai không tính lần thử
+    for _ in range(5):                                                  # khóa đăng nhập do sai mật khẩu nhiều lần
+        otp_login(otp_auth, email, "saimatkhau9")
+    assert otp_login(otp_auth, email).status_code == 429
+    assert reset(otp_auth, email, code).status_code == 200              # đặt lại thành công thì mở khóa
+    r = otp_login(otp_auth, email, "MatKhauMoi99")
+    assert r.status_code == 200 and r.json()["user"]["email_verified_at"], r.text           # có mã trong email -> đã xác nhận
+
+
+def test_reset_code_not_in_db_or_logs(system, otp_auth):
+    email, _ = verified_user(system, otp_auth, "sv.quenmk5@student.tdtu.edu.vn")
+    assert forgot(otp_auth, email).status_code == 202
+    code = system.read_otp(email)
+    conn = otp_auth.db()
+    dump = " ".join(str(v) for r in conn.execute("SELECT * FROM password_reset_codes") for v in tuple(r))
+    conn.close()
+    assert code not in dump
+    assert code not in otp_auth.log_text()
+    assert code not in (system.c.tmp / "notification.log").read_text(encoding="utf-8", errors="replace")
+
+
+def test_erase_deletes_password_reset_codes(system, otp_auth):
+    email, u = verified_user(system, otp_auth, "sv.quenmk6@student.tdtu.edu.vn")
+    assert forgot(otp_auth, email).status_code == 202 and len(reset_rows(otp_auth, email)) == 1
+    admin_email = otp_admin(otp_auth, system, verified=True)
+    admin = {"Authorization": "Bearer " + otp_login(otp_auth, admin_email).json()["access_token"]}
+    assert otp_auth.client.post(f"/api/users/{u['id']}/erase", headers=admin).status_code == 200
+    conn = otp_auth.db()
+    assert conn.execute("SELECT COUNT(*) FROM password_reset_codes WHERE user_id=?", (u["id"],)).fetchone()[0] == 0
+    conn.close()
+
+
+def test_forgot_password_disabled_when_otp_off(system):
+    mail = system.email("a@student.tdtu.edu.vn")
+    r = system.auth.post("/api/users/forgot-password", json={"email": mail})
+    assert r.status_code == 404 and r.json()["code"] == "OTP_DISABLED", r.text
+    r = system.auth.post("/api/users/reset-password", json={"email": mail, "code": "123456", "new_password": "MatKhauMoi99"})
+    assert r.status_code == 404 and r.json()["code"] == "OTP_DISABLED", r.text
