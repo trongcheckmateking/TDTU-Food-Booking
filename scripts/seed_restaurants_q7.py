@@ -235,6 +235,11 @@ RESTAURANTS = [
         ("Trà đá", 3000, DRINK, None)]),
 ]
 
+# ảnh cho 3 quán demo có sẵn của seed_data.py (chỉ gắn khi quán đã có trong hệ thống): (tên quán, chủ quán, tệp ảnh)
+DEMO_IMAGES = [("Bún Bò Huế O Hà", "chuquan2@demo.tdtu.vn", "demo-bun-bo-hue.jpg"),
+               ("Cơm Tấm Cô Ba", "chuquan1@demo.tdtu.vn", "demo-com-tam-co-ba.jpg"),
+               ("Bánh Mì 24h", "chuquan2@demo.tdtu.vn", "demo-banh-mi-24h.jpg")]
+
 # món đang hết (hiện nhưng không đặt được) để demo trạng thái
 SOLD_OUT = {("Phở Bắc Hà Nội Xưa", "Phở đặc biệt"), ("Mì Quảng Bà Nam", "Mì Quảng ếch"),
             ("Gà Rán Giòn Tan 7", "Combo 3 miếng + khoai + nước")}
@@ -297,6 +302,20 @@ def seed(refresh_images: bool = False) -> dict:
         for item, m in existing.items():
             if (name, item) in SOLD_OUT and m["status"] != "sold_out":
                 api.call("PATCH", "restaurant", f"/api/menu-items/{m['id']}", token, json={"status": "sold_out"})
+    for rname, email, filename in DEMO_IMAGES:
+        image = IMAGES / filename
+        try:
+            token = api.login(email, DEMO_PASSWORD)
+        except RuntimeError:                                    # tài khoản demo chưa có (chưa chạy manage.py seed): bỏ qua
+            continue
+        rest = {r["name"]: r for r in api.call("GET", "restaurant", "/api/restaurants/mine", token)}.get(rname)
+        if rest and image.is_file() and (refresh_images or not rest.get("image_url")):
+            up = api.s.post(api.url["restaurant"] + "/api/uploads", data=image.read_bytes(), timeout=60,
+                            headers={**token, "Content-Type": "image/jpeg"})
+            if up.status_code != 201:
+                raise RuntimeError(f"Tải ảnh {filename}: {up.status_code} {up.text[:200]}")
+            api.call("PATCH", "restaurant", f"/api/restaurants/{rest['id']}", token, json={"image_url": up.json()["url"]})
+            counts["images"] += 1
     return counts
 
 

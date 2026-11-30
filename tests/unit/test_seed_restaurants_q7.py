@@ -88,7 +88,10 @@ def test_each_restaurant_has_a_valid_illustration():
         assert data[:3] == b"\xff\xd8\xff" and data.endswith(b"\xff\xd9"), path.name
         assert len(data) <= 2 * 1024 * 1024, (path.name, len(data))                       # giới hạn tải ảnh của Restaurant
         assert _jpeg_size(data) == (1600, 900), path.name                                  # 16:9 như ảnh bìa của ứng dụng
-    assert len(list(q7.IMAGES.glob("*.jpg"))) == len(q7.RESTAURANTS)
+    assert len(list(q7.IMAGES.glob("[0-9][0-9].jpg"))) == len(q7.RESTAURANTS)
+    for _, email, filename in q7.DEMO_IMAGES:                                              # 3 quán demo cũ
+        data = (q7.IMAGES / filename).read_bytes()
+        assert data[:3] == b"\xff\xd8\xff" and _jpeg_size(data) == (1600, 900) and len(data) <= 2 * 1024 * 1024, filename
 
 
 def test_photo_credits_cover_every_image_with_open_licenses():
@@ -102,3 +105,6 @@ def test_photo_credits_cover_every_image_with_open_licenses():
         assert re.search(r"CC BY|CC0|Public domain", cols[4]) and not re.search(r"NC|ND", cols[4]), ln
         assert "commons.wikimedia.org/wiki/File:" in cols[5], ln                              # có đường dẫn trang ảnh gốc
     assert q7.IMAGES.joinpath("CREDITS.md").is_file() and "không phải ảnh của quán" in text
+    for _, _, filename in q7.DEMO_IMAGES:                                                  # ảnh 3 quán demo cũng phải ghi nguồn
+        row = next(ln for ln in text.splitlines() if f"`{filename}`" in ln)
+        assert re.search(r"CC BY|CC0|Public domain", row) and not re.search(r"NC|ND", row) and "commons.wikimedia.org/wiki/File:" in row

@@ -26,3 +26,13 @@ Các ảnh `01.jpg` đến `20.jpg` là **ảnh chụp thật lấy từ [Wikime
 | `18.jpg` | Sinh Tố & Nước Ép Vườn Xanh | Kiwi Smoothie.jpg | rawpixel.com | [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) | [trang ảnh](https://commons.wikimedia.org/wiki/File:Kiwi_Smoothie.jpg) |
 | `19.jpg` | Ăn Vặt Tụ Điểm Cổng Trường | Chi tiết bánh tráng trộn Cô Hai Thảo .jpg | Cohaithaofoody | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [trang ảnh](https://commons.wikimedia.org/wiki/File:Chi_ti%E1%BA%BFt_b%C3%A1nh_tr%C3%A1ng_tr%E1%BB%99n_C%C3%B4_Hai_Th%E1%BA%A3o_.jpg) |
 | `20.jpg` | Bún Riêu Cua Đồng Bà Hạnh | Bun Rieu - Dakao Hoang.jpg | Alpha from Melbourne, Australia | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | [trang ảnh](https://commons.wikimedia.org/wiki/File:Bun_Rieu_-_Dakao_Hoang.jpg) |
+
+## Ảnh 3 quán demo có sẵn (`python manage.py seed`)
+
+Cùng nguồn, cùng điều kiện giấy phép như bảng trên; `seed_restaurants_q7.py` gắn các ảnh này cho 3 quán nếu quán đã có trong hệ thống.
+
+| Ảnh | Quán | Tên tệp gốc trên Commons | Tác giả | Giấy phép | Nguồn |
+| --- | --- | --- | --- | --- | --- |
+| `demo-bun-bo-hue.jpg` | Bún Bò Huế O Hà | Bun-Bo-Hue-from-Huong-Giang-2011.jpg | Kham Tran - www.khamtran.com | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | [trang ảnh](https://commons.wikimedia.org/wiki/File:Bun-Bo-Hue-from-Huong-Giang-2011.jpg) |
+| `demo-com-tam-co-ba.jpg` | Cơm Tấm Cô Ba | Cơm tấm sườn bì chả.jpg | Alpha from Melbourne, Australia | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | [trang ảnh](https://commons.wikimedia.org/wiki/File:C%C6%A1m_t%E1%BA%A5m_s%C6%B0%E1%BB%9Dn_b%C3%AC_ch%E1%BA%A3.jpg) |
+| `demo-banh-mi-24h.jpg` | Bánh Mì 24h | Bánh mì thịt nguội.jpg | Minh Nguyen | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [trang ảnh](https://commons.wikimedia.org/wiki/File:B%C3%A1nh_m%C3%AC_th%E1%BB%8Bt_ngu%E1%BB%99i.jpg) |
